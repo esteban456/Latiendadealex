@@ -472,13 +472,19 @@ async function adminBulkSave(db, body) {
   if (!rows.length) return json({ error: 'El archivo no contiene productos válidos.' }, 400);
   if (rows.length > 100) return json({ error: 'Puedes importar máximo 100 productos por lote.' }, 400);
   const results = [];
+  let skipped = 0;
   for (let index = 0; index < rows.length; index += 1) {
     const item = rows[index] && typeof rows[index] === 'object' ? { ...rows[index], csrf: body.csrf } : {};
     try {
-      // El SKU de Ecometri identifica el producto: si ya se importó en un intento previo, actualizarlo.
-      if (!item.id && item.sku) {
-        const existing = await db.prepare("SELECT id FROM products WHERE json_extract(data, '$.sku') = ? LIMIT 1").bind(clean(item.sku, 120)).first();
-        if (existing?.id) item.id = existing.id;
+      // El SKU identifica el producto: si ya existe, no modificarlo ni duplicarlo.
+      const sku = clean(item.sku || item.reference, 120);
+      if (sku) {
+        const existing = await db.prepare("SELECT id FROM products WHERE json_extract(data, '$.sku') = ? LIMIT 1").bind(sku).first();
+        if (existing?.id) {
+          skipped += 1;
+          results.push({ row: index + 2, ok: true, skipped: true, id: existing.id });
+          continue;
+        }
       }
       const response = await adminSave(db, item, false);
       const data = await response.json();
@@ -489,9 +495,9 @@ async function adminBulkSave(db, body) {
     }
   }
   const failed = results.filter((item) => !item.ok);
-  const processed = results.length - failed.length;
-  if (processed) await refreshCatalogMeta(db);
-  return json({ ok: failed.length === 0, processed, failed: failed.length, results });
+  const added = results.filter((item) => item.ok && !item.skipped).length;
+  if (added) await refreshCatalogMeta(db);
+  return json({ ok: failed.length === 0, processed: added, skipped, failed: failed.length, results });
 }
 
 async function adminSave(db, body, refreshMeta = true) {
