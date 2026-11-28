@@ -142,7 +142,7 @@
           <a href="#admin-dashboard" class="active" aria-current="page"><span class="side-icon">01</span><span>Resumen</span></a>
           <a href="#product-section"><span class="side-icon">02</span><span>Productos</span></a>
           <a href="#orders-title"><span class="side-icon">03</span><span>Pedidos</span></a>
-          <a href="#bulk-images"><span class="side-icon">04</span><span>Imágenes</span></a>
+
         </nav>
         <div class="sidebar-foot"><span class="status-dot"></span> Panel de la tienda</div>
       </aside>
@@ -203,22 +203,7 @@
         </section>
       </section>
 
-      <section class="orders-section" aria-labelledby="bulk-images-title" id="bulk-images">
-        <div class="heading orders-heading"><div><h1 id="bulk-images-title">Subir imágenes faltantes</h1><p>Busca fotos oficiales de productos que aún no tienen imagen, las compone sobre la plantilla y las sube a ImageKit.</p></div><button id="bulk-fetch-images" class="button secondary" type="button">Cargar cola desde fetch-queue</button></div>
-        <div class="admin-stats order-stats" aria-label="Resumen de carga">
-          <article class="admin-stat"><span>En cola</span><strong id="bulk-total">0</strong></article>
-          <article class="admin-stat"><span>Procesados</span><strong id="bulk-done">0</strong></article>
-          <article class="admin-stat"><span>Fallidos</span><strong id="bulk-fail">0</strong></article>
-        </div>
-        <p class="subtle">Puedes ejecutar <code>node scripts/fetch-images-browser.mjs --limit N</code> para generar la cola.</p>
-        <section class="table-card">
-          <div class="table-scroll"><table>
-            <thead><tr><th>Producto</th><th>Marca</th><th>Estado</th></tr></thead>
-            <tbody id="bulk-rows"></tbody>
-          </table></div>
-          <footer class="pagination"><span id="bulk-status">Listo para comenzar.</span><div><button id="bulk-run" class="button" type="button">Procesar cola</button></div></footer>
-        </section>
-      </section>
+
       </div>
     </main>
 
@@ -293,7 +278,7 @@
     <script src="assets/js/admin.js?v=20261128-admin-simple" defer></script>
     <script src="assets/js/bulk-products.js?v=20261109-import-headers" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261110-zip-codes" defer></script>
-    <script src="assets/js/bulk-images.js?v=20261026-no-bg-removal" defer></script>
+
       <script src="assets/js/motion.js?v=20261126-soft" defer></script>
   </body>
 </html>
