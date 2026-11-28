@@ -167,6 +167,7 @@
       if (!session.authenticated || !session.csrf) throw new Error('La sesión expiró. Vuelve a entrar al panel.');
       let processed = 0;
       let failed = 0;
+      const failureDetails = [];
       const maxBytes = 700_000; // margen frente al límite del servidor de 1 MB
       const batches = [];
       let batch = [];
@@ -196,8 +197,14 @@
         if (!response.ok) throw new Error(data.error || `Falló el lote ${currentNumber} de ${batches.length}.`);
         processed += Number(data.processed) || 0;
         failed += Number(data.failed) || 0;
+        for (const result of (data.results || []).filter((item) => !item.ok).slice(0, 6 - failureDetails.length)) {
+          const product = currentBatch[(Number(result.row) || 0) - 2];
+          failureDetails.push(`Lote ${currentNumber}, fila ${result.row}${product?.name ? ` (${product.name})` : ''}: ${result.error || 'Error desconocido'}`);
+        }
       }
-      const text = failed ? `Importados: ${processed}. Filas con error: ${failed}.` : `Se importaron ${processed} productos correctamente.`;
+      const text = failed
+        ? `Importados: ${processed}. Filas con error: ${failed}.${failureDetails.length ? ` Detalles: ${failureDetails.join(' | ')}` : ''}`
+        : `Se importaron ${processed} productos correctamente.`;
       message(text, failed ? 'error' : 'success');
       button.textContent = 'Importar productos';
       setTimeout(() => window.location.reload(), 1600);
