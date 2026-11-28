@@ -56,7 +56,12 @@
     const category = String(pick(record, aliases.category) || '').trim();
     const image = String(pick(record, aliases.image) || '').trim();
     const imageList = String(pick(record, aliases.images) || '').split(/[|;\n]/).map((item) => item.trim()).filter(Boolean);
-    const images = [...new Set([image, ...imageList])].slice(0, 8);
+    const photoColumns = Object.keys(record)
+      .filter((key) => /^url\s*foto\s*\d+$/i.test(normalize(key)))
+      .sort((a, b) => Number((a.match(/\d+/) || [0])[0]) - Number((b.match(/\d+/) || [0])[0]))
+      .map((key) => String(record[key] || '').trim())
+      .filter((url) => /^https?:\/\//i.test(url));
+    const images = [...new Set([image, ...imageList, ...photoColumns])].slice(0, 8);
     const costValue = number(pick(record, aliases.cost));
     const price = number(pick(record, aliases.price));
     const discountPrice = number(pick(record, aliases.discountPrice));
