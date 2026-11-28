@@ -168,8 +168,8 @@
       let processed = 0;
       let failed = 0;
       const failureDetails = [];
-      const maxBytes = 250_000; // solicitudes pequeñas para evitar límites de recursos del Worker
-      const maxProductsPerBatch = 10;
+      const maxBytes = 700_000; // margen frente al límite del servidor de 1 MB
+      const maxProductsPerBatch = 50;
       const batches = [];
       let batch = [];
       const byteLength = (items) => new TextEncoder().encode(JSON.stringify({ csrf: session.csrf, products: items })).length;
