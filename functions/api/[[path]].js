@@ -336,6 +336,7 @@ async function adminApi(request, url, env) {
   }
   if (request.method === 'DELETE' && url.pathname === '/api/admin/products') return adminDelete(env.DB, body.id);
   if (request.method === 'DELETE' && url.pathname === '/api/admin/products/all') {
+    if (!env.DB) return json({ error: 'No está disponible la base de datos del catálogo.' }, 503);
     if (body.confirm !== 'DELETE_ALL_PRODUCTS') return json({ error: 'Confirmación inválida.' }, 400);
     const count = await env.DB.prepare('SELECT COUNT(*) AS total FROM products').first();
     await env.DB.prepare('DELETE FROM products').run();
