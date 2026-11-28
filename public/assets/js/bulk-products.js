@@ -193,8 +193,13 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ csrf: session.csrf, products: currentBatch }),
         });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `Falló el lote ${currentNumber} de ${batches.length}.`);
+        const rawResponse = await response.text();
+        let data = {};
+        try { data = rawResponse ? JSON.parse(rawResponse) : {}; } catch { data = {}; }
+        if (!response.ok) {
+          const detail = data.error || data.detail || rawResponse.slice(0, 500) || response.statusText || 'sin detalle del servidor';
+          throw new Error(`Lote ${currentNumber}/${batches.length}: HTTP ${response.status} — ${detail}`);
+        }
         processed += Number(data.processed) || 0;
         failed += Number(data.failed) || 0;
         for (const result of (data.results || []).filter((item) => !item.ok).slice(0, 6 - failureDetails.length)) {
