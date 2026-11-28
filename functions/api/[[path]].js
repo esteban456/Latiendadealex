@@ -475,7 +475,7 @@ async function adminBulkSave(db, body) {
   for (let index = 0; index < rows.length; index += 1) {
     const item = rows[index] && typeof rows[index] === 'object' ? { ...rows[index], csrf: body.csrf } : {};
     try {
-      const response = await adminSave(db, item);
+      const response = await adminSave(db, item, false);
       const data = await response.json();
       if (!response.ok) results.push({ row: index + 2, ok: false, error: data.error || 'Fila inválida.' });
       else results.push({ row: index + 2, ok: true, id: data.product?.id || '' });
@@ -484,10 +484,12 @@ async function adminBulkSave(db, body) {
     }
   }
   const failed = results.filter((item) => !item.ok);
-  return json({ ok: failed.length === 0, processed: results.length - failed.length, failed: failed.length, results });
+  const processed = results.length - failed.length;
+  if (processed) await refreshCatalogMeta(db);
+  return json({ ok: failed.length === 0, processed, failed: failed.length, results });
 }
 
-async function adminSave(db, body) {
+async function adminSave(db, body, refreshMeta = true) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const name = clean(body.name, 200);
   const category = clean(body.category, 100);
@@ -545,7 +547,7 @@ async function adminSave(db, body) {
   };
   product.variants = paymentVariants;
   await db.prepare('INSERT INTO products (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(product.id, JSON.stringify(product)).run();
-  await refreshCatalogMeta(db);
+  if (refreshMeta) await refreshCatalogMeta(db);
   return json({ ok: true, product });
 }
 
