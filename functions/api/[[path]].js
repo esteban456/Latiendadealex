@@ -475,6 +475,11 @@ async function adminBulkSave(db, body) {
   for (let index = 0; index < rows.length; index += 1) {
     const item = rows[index] && typeof rows[index] === 'object' ? { ...rows[index], csrf: body.csrf } : {};
     try {
+      // El SKU de Ecometri identifica el producto: si ya se importó en un intento previo, actualizarlo.
+      if (!item.id && item.sku) {
+        const existing = await db.prepare("SELECT id FROM products WHERE json_extract(data, '$.sku') = ? LIMIT 1").bind(clean(item.sku, 120)).first();
+        if (existing?.id) item.id = existing.id;
+      }
       const response = await adminSave(db, item, false);
       const data = await response.json();
       if (!response.ok) results.push({ row: index + 2, ok: false, error: data.error || 'Fila inválida.' });
