@@ -172,19 +172,33 @@
       if (!session.authenticated || !session.csrf) throw new Error('La sesión expiró. Vuelve a entrar al panel.');
       let processed = 0;
       let failed = 0;
-      const totalBatches = Math.ceil(products.length / 100);
-      for (let offset = 0; offset < products.length; offset += 100) {
-        const batch = products.slice(offset, offset + 100);
-        const currentBatch = Math.floor(offset / 100) + 1;
-        button.textContent = `Importando ${currentBatch}/${totalBatches}…`;
-        message(`Guardando productos: lote ${currentBatch} de ${totalBatches}…`);
+      const maxBytes = 700_000; // margen frente al límite del servidor de 1 MB
+      const batches = [];
+      let batch = [];
+      const byteLength = (items) => new TextEncoder().encode(JSON.stringify({ csrf: session.csrf, products: items })).length;
+      for (const product of products) {
+        const candidate = [...batch, product];
+        if (batch.length && (candidate.length > 100 || byteLength(candidate) > maxBytes)) {
+          batches.push(batch);
+          batch = [product];
+        } else {
+          batch = candidate;
+        }
+        if (byteLength(batch) > maxBytes) throw new Error(`El producto "${product.name}" tiene demasiadas URL de imágenes para importarlo en una sola solicitud.`);
+      }
+      if (batch.length) batches.push(batch);
+      for (let index = 0; index < batches.length; index += 1) {
+        const currentBatch = batches[index];
+        const currentNumber = index + 1;
+        button.textContent = `Importando ${currentNumber}/${batches.length}…`;
+        message(`Guardando productos: lote ${currentNumber} de ${batches.length}…`);
         const response = await fetch('/api/admin/products/bulk', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ csrf: session.csrf, products: batch }),
+          body: JSON.stringify({ csrf: session.csrf, products: currentBatch }),
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `Falló el lote ${currentBatch}.`);
+        if (!response.ok) throw new Error(data.error || `Falló el lote ${currentNumber} de ${batches.length}.`);
         processed += Number(data.processed) || 0;
         failed += Number(data.failed) || 0;
       }
