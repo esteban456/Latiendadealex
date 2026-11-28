@@ -151,8 +151,11 @@
     try {
       if (file.size > 2_000_000) throw new Error('El archivo no puede superar 2 MB.');
       const records = await readFile(file);
-      rows = records.map(toProduct);
-      if (records.length > 100) message(`Se detectaron ${records.length} filas; se importarán en una sola operación.`, '');
+      const nonEmptyRecords = records.filter((record) => Object.values(record || {}).some((value) => String(value ?? '').trim() !== ''));
+      rows = nonEmptyRecords.map(toProduct);
+      const skipped = records.length - nonEmptyRecords.length;
+      if (skipped) message(`Se omitieron ${skipped} filas vacías.`);
+
       render();
     } catch (error) {
       rows = []; render(); message(error.message || 'No se pudo leer el archivo.', 'error');
