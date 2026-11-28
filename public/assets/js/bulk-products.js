@@ -167,6 +167,7 @@
       if (!session.authenticated || !session.csrf) throw new Error('La sesión expiró. Vuelve a entrar al panel.');
       let processed = 0;
       let failed = 0;
+      let skipped = 0;
       const failureDetails = [];
       const maxBytes = 700_000; // margen frente al límite del servidor de 1 MB
       const maxProductsPerBatch = 50;
@@ -203,14 +204,15 @@
         }
         processed += Number(data.processed) || 0;
         failed += Number(data.failed) || 0;
+        skipped += Number(data.skipped) || 0;
         for (const result of (data.results || []).filter((item) => !item.ok).slice(0, 6 - failureDetails.length)) {
           const product = currentBatch[(Number(result.row) || 0) - 2];
           failureDetails.push(`Lote ${currentNumber}, fila ${result.row}${product?.name ? ` (${product.name})` : ''}: ${result.error || 'Error desconocido'}`);
         }
       }
       const text = failed
-        ? `Importados: ${processed}. Filas con error: ${failed}.${failureDetails.length ? ` Detalles: ${failureDetails.join(' | ')}` : ''}`
-        : `Se importaron ${processed} productos correctamente.`;
+        ? `Nuevos: ${processed}. Omitidos por SKU existente: ${skipped}. Filas con error: ${failed}.${failureDetails.length ? ` Detalles: ${failureDetails.join(' | ')}` : ''}`
+        : `Se agregaron ${processed} productos nuevos. ${skipped} ya existían y se omitieron.`;
       message(text, failed ? 'error' : 'success');
       button.textContent = 'Importar productos';
       setTimeout(() => window.location.reload(), 1600);
