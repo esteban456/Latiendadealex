@@ -170,17 +170,28 @@
       const sessionResponse = await fetch('/api/admin/session', { credentials: 'same-origin' });
       const session = await sessionResponse.json();
       if (!session.authenticated || !session.csrf) throw new Error('La sesión expiró. Vuelve a entrar al panel.');
-      const response = await fetch('/api/admin/products/bulk', {
-        method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf: session.csrf, products }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'No se pudo importar el archivo.');
-      const text = data.failed ? `Importados: ${data.processed}. Filas con error: ${data.failed}.` : `Se importaron ${data.processed} productos correctamente.`;
-      message(text, data.failed ? 'error' : '');
+      let processed = 0;
+      let failed = 0;
+      const totalBatches = Math.ceil(products.length / 100);
+      for (let offset = 0; offset < products.length; offset += 100) {
+        const batch = products.slice(offset, offset + 100);
+        const currentBatch = Math.floor(offset / 100) + 1;
+        button.textContent = `Importando ${currentBatch}/${totalBatches}…`;
+        message(`Guardando productos: lote ${currentBatch} de ${totalBatches}…`);
+        const response = await fetch('/api/admin/products/bulk', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ csrf: session.csrf, products: batch }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `Falló el lote ${currentBatch}.`);
+        processed += Number(data.processed) || 0;
+        failed += Number(data.failed) || 0;
+      }
+      const text = failed ? `Importados: ${processed}. Filas con error: ${failed}.` : `Se importaron ${processed} productos correctamente.`;
+      message(text, failed ? 'error' : 'success');
       button.textContent = 'Importar productos';
-      setTimeout(() => window.location.reload(), 1200);
+      setTimeout(() => window.location.reload(), 1600);
     } catch (error) {
       message(error.message || 'No se pudo completar la importación.', 'error');
       button.disabled = false; button.textContent = 'Importar productos';
