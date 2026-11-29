@@ -317,10 +317,18 @@ $('#reclassify-categories').addEventListener('click', async () => {
       body: JSON.stringify({ csrf: state.csrf }),
     });
     const countSummary = Object.entries(result.counts || {}).map(([name, count]) => `${name}: ${count}`).join(' · ');
-    const remaining = result.unclassifiedTotal || 0;
-    const examples = (result.unclassifiedExamples || []).slice(0, 3).map((product) => product.name).join(', ');
-    const pendingText = remaining ? ` ${remaining} quedaron pendientes de revisión.${examples ? ` Ejemplos: ${examples}.` : ''}` : '';
-    notice(`Listo: ${result.updated} productos clasificados.${pendingText}${countSummary ? ` Categorías: ${countSummary}` : ''}`, remaining ? '' : 'success');
+    const remaining = Number(result.unclassifiedTotal || 0);
+    const subcategoryReview = Number(result.subcategoriesUnassigned || 0);
+    const pendingCount = remaining + subcategoryReview;
+    const examples = [
+      ...(result.unclassifiedExamples || []),
+      ...(result.unassignedSubcategoryExamples || []),
+      ...(result.ambiguousExamples || []),
+    ].slice(0, 3).map((product) => product.name).filter(Boolean).join(', ');
+    const pendingText = pendingCount
+      ? ` Pendientes de revisión: ${remaining} sin catálogo y ${subcategoryReview} sin subcatálogo${examples ? `. Ejemplos: ${examples}.` : '.'}`
+      : '';
+    notice(`Listo: ${result.updated} productos corregidos; ${result.subcategoriesAssigned || 0} subcatálogos asignados.${pendingText}${countSummary ? ` Catálogos: ${countSummary}` : ''}`, pendingCount ? '' : 'success');
     await loadProducts();
   } catch (error) {
     notice(error.message, 'error');
