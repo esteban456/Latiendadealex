@@ -366,7 +366,16 @@ async function adminList(db, url, env) {
     if (id && product.id !== id) return false;
     if (q && !normalize(`${product.name} ${product.brand || ''} ${product.id} ${(product.categories || []).map((cat) => cat.name).join(' ')}`).includes(q)) return false;
     if (category && !(product.categories || []).some((cat) => cat.name === category)) return false;
-    if (subcategory && String(product.brand || '').toLocaleLowerCase('es') !== subcategory.toLocaleLowerCase('es')) return false;
+    if (subcategory) {
+      const wantedSubcategory = normalize(subcategory);
+      const productCategories = (product.categories || []).map((item) => normalize(item.name));
+      const productBrand = normalize(product.brand || '');
+      const productName = normalize(product.name || '');
+      const matchesSubcategory = productBrand === wantedSubcategory
+        || productCategories.includes(wantedSubcategory)
+        || productName.includes(wantedSubcategory);
+      if (!matchesSubcategory) return false;
+    }
     const units = Number(product.stock || 0);
     if (stock === 'available' && units <= 0) return false;
     if (stock === 'low' && (units <= 0 || units > 3)) return false;
