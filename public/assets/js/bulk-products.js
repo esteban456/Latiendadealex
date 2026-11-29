@@ -54,8 +54,8 @@
     const name = String(pick(record, aliases.name) || '').trim();
     const sku = String(pick(record, aliases.sku) || '').trim();
     const rawCategory = String(pick(record, aliases.category) || '').trim();
-    const categoryPaths = rawCategory.split(/,\\s*(?=[^,]*>)/).map((path) => {
-      const [parent, subcategory = ''] = path.split(/\\s*>\\s*/, 2);
+    const categoryPaths = rawCategory.split(/,\s*(?=[^,]*>)/).map((path) => {
+      const [parent, subcategory = ''] = path.split(/\s*>\s*/, 2);
       return { parent: parent.trim(), subcategory: subcategory.trim() };
     });
     const category = categoryPaths.find((path) => path.parent)?.parent || rawCategory;
