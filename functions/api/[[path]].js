@@ -323,8 +323,8 @@ async function reclassifyStoredProducts(db) {
   for (const row of rows) {
     const product = JSON.parse(row.data);
     const categoryValues = [...(product.categories || []).map((item) => item.name), product.category].filter(Boolean);
-    const paths = categoryValues.flatMap((value) => String(value).split(/,\\s*(?=[^,]*>)/).map((part) => {
-      const [rawParent, rawSubcategory = ''] = part.split(/\\s*>\\s*/, 2);
+    const paths = categoryValues.flatMap((value) => String(value).split(/,\s*(?=[^,]*>)/).map((part) => {
+      const [rawParent, rawSubcategory = ''] = part.split(/\s*>\s*/, 2);
       const parent = canonicalCatalogParent(rawParent);
       return { parent, subcategory: rawSubcategory.trim() };
     }));
