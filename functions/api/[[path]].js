@@ -317,9 +317,11 @@ async function reclassifyStoredProducts(db) {
   const subcategoryCounts = {};
   const unclassifiedExamples = [];
   const ambiguousExamples = [];
+  const unassignedSubcategoryExamples = [];
   let unchanged = 0;
   let subcategoriesAssigned = 0;
   let ambiguousSubcategories = 0;
+  let subcategoriesUnassigned = 0;
   for (const row of rows) {
     const product = JSON.parse(row.data);
     const categoryValues = [...(product.categories || []).map((item) => item.name), product.category].filter(Boolean);
@@ -334,6 +336,10 @@ async function reclassifyStoredProducts(db) {
       continue;
     }
     const subcategory = classifySubcategory(product, category, paths);
+    if (!subcategory.value && CATALOG_SUBCATEGORIES[category]?.length) {
+      subcategoriesUnassigned += 1;
+      if (unassignedSubcategoryExamples.length < 12) unassignedSubcategoryExamples.push({ name: product.name, category, brand: product.brand || '' });
+    }
     if (subcategory.ambiguous) {
       ambiguousSubcategories += 1;
       if (ambiguousExamples.length < 12) ambiguousExamples.push({ name: product.name, category, options: paths.filter((item) => item.parent === category && item.subcategory).map((item) => item.subcategory) });
@@ -361,7 +367,7 @@ async function reclassifyStoredProducts(db) {
     await db.batch(batch);
   }
   if (updates.length) await refreshCatalogMeta(db);
-  return json({ ok: true, total: rows.length, updated: updates.length, unchanged, subcategoriesAssigned, ambiguousSubcategories, ambiguousExamples, unclassified: unclassifiedExamples, unclassifiedTotal: rows.length - updates.length - unchanged, counts, subcategoryCounts, unclassifiedExamples });
+  return json({ ok: true, total: rows.length, updated: updates.length, unchanged, subcategoriesAssigned, subcategoriesUnassigned, unassignedSubcategoryExamples, ambiguousSubcategories, ambiguousExamples, unclassified: unclassifiedExamples, unclassifiedTotal: rows.length - updates.length - unchanged, counts, subcategoryCounts, unclassifiedExamples });
 }
 async function adminApi(request, url, env) {
   if (!(await verifyAdminSession(request, env))) return json({ error: 'Inicia sesión como administrador.' }, 401);
