@@ -209,7 +209,7 @@ function classifyStoredProduct(product) {
   const phoneModel = phoneCategory || /celular|smartphone|iphone/.test(name) || (knownPhoneBrand && (/\b\d{2,4}\s?(gb|tb)\b|\b\d{1,2}\s?\+\s?\d{2,4}\s?(gb|tb)\b|\b(?:hot|note|redmi|poco|reno|spark)\s?\d+\b/.test(name) || /^m19\d{2}/.test(normalize(product.sku || '')))) || genericPhoneModel;
   const phoneAccessory = /funda|carcasa|case|protector|vidrio templado|soporte para celular|soporte celular|holder celular|pop socket/.test(name) && (phoneCategory || accessoryCategory || /celular|smartphone|iphone|telefono/.test(name));
   if (/cargador|carga rapida|power bank|bateria externa|cable usb|cable tipo c|adaptador de corriente/.test(name)) return 'Cargadores y Power Bank';
-  if (/base de techo|base pedestal/.test(name) && /tv|televisor|techo|pedestal/.test(name)) return 'Tu TV';
+  if (/base de techo/.test(name)) return 'Tu TV';
   if (phoneAccessory || (accessoryCategory && !phoneModel)) return 'Accesorios Celular';
   if (/exhibicion|exhibicion|vitrina/.test(name) && phoneModel) return 'Celulares Exhibición';
   if (phoneModel && (/iphone|apple/.test(name) || (brand === 'apple' && phoneCategory))) return 'IPhone';
@@ -245,7 +245,7 @@ function classifyStoredProduct(product) {
   if (/playstation|ps[345]\b|xbox|nintendo|switch|consola|videojuego|control gamer/.test(name) || /gaming y consolas/.test(oldCategory)) return 'Consolas y Videojuegos';
   if (/smart ?watch|smartwatch|reloj inteligente|fit ?[0-9]|band [0-9]/.test(name) || /smartwatches y relojes/.test(oldCategory)) return 'Smartwatch';
   if (/cargador de carro|accesorio para moto|accesorio para carro|casco para moto|soporte para moto|soporte para carro|compresor de llantas/.test(name) || /motos y vehiculos/.test(oldCategory)) return 'Accesorios Motos/Carros';
-  if (/mouse|teclado|webcam|hub usb|base para monitor|soporte para monitor|maletin para laptop|adaptador hdmi|accesorios de computador/.test(name) || /accesorios de computador/.test(oldCategory)) return 'Accesorios Computador';
+  if (/mouse|teclado|webcam|hub usb|base para monitor|base portatil|soporte para monitor|maletin para laptop|adaptador hdmi|accesorios de computador/.test(name) || /accesorios de computador/.test(oldCategory)) return 'Accesorios Computador';
   if (/electrodomestico|aire acondicionado|ventilador|aspiradora|mueble|colchon|limpieza del hogar/.test(name) || /hogar y electrodomesticos/.test(oldCategory)) return 'Hogar';
   if (/gaming|consola|videojuego|juego/.test(name)) return 'Juegos y Pasatiempos';
   return LEGACY_CATEGORY_FALLBACK.get(oldCategory) || null;
@@ -299,6 +299,9 @@ function productMentionsSubcategory(product, subcategory) {
 function classifySubcategory(product, parent, paths) {
   const options = CATALOG_SUBCATEGORIES[parent] || [];
   if (!options.length) return { value: '', ambiguous: false };
+  if (parent === 'Tu TV' && /base de techo/.test(normalize(product.name || ''))) {
+    return { value: 'Base Televisor', ambiguous: false };
+  }
   const existingBrand = options.find((item) => catalogKey(item) === catalogKey(product.brand));
   if (existingBrand) return { value: existingBrand, ambiguous: false };
   const pathOptions = [...new Set(paths
