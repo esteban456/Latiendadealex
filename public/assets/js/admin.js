@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const categoryOptions = ['Navidad'];
-const state = { csrf: '', offset: 0, limit: 50, total: 0, search: '', category: '', stock: '', categories: [], uploadingImage: false };
+const state = { csrf: '', offset: 0, limit: 50, total: 0, search: '', category: '', subcategory: '', stock: '', categories: [], subcategories: [], uploadingImage: false };
 let productImages = [];
 const authView = $('#admin-login-view');
 const appView = $('#admin-app');
@@ -107,7 +107,7 @@ async function openPanel() {
 }
 
 async function loadProducts() {
-  const params = new URLSearchParams({ offset: String(state.offset), limit: String(state.limit), q: state.search, category: state.category, stock: state.stock });
+  const params = new URLSearchParams({ offset: String(state.offset), limit: String(state.limit), q: state.search, category: state.category, subcategory: state.subcategory, stock: state.stock });
   const data = await request(`/api/admin/products?${params}`);
   state.total = data.total;
   state.categories = data.categories || [];
@@ -336,6 +336,7 @@ $('#product-search').addEventListener('input', () => {
   }, 250);
 });
 
+$('#subcategory-filter').addEventListener('change', () => { state.subcategory = $('#subcategory-filter').value; state.offset = 0; loadProducts().catch((error) => notice(error.message, 'error')); });
 $('#category-filter').addEventListener('change', () => {
   state.category = $('#category-filter').value;
   state.offset = 0;
@@ -351,10 +352,12 @@ $('#stock-filter').addEventListener('change', () => {
 $('#reset-filters').addEventListener('click', () => {
   state.search = '';
   state.category = '';
+  state.subcategory = '';
   state.stock = '';
   state.offset = 0;
   $('#product-search').value = '';
   $('#category-filter').value = '';
+  $('#subcategory-filter').value = '';
   $('#stock-filter').value = '';
   loadProducts().catch((error) => notice(error.message, 'error'));
 });
