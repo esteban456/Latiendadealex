@@ -22,7 +22,8 @@ const catalogSubcategories = {
 function paintSubcategoryOptions() {
   const select = $('#subcategory-filter');
   if (!select) return;
-  const parent = Object.keys(catalogSubcategories).find((name) => name.toLocaleLowerCase('es') === state.category.toLocaleLowerCase('es'));
+  const keyFor = (value) => String(value || '').toLocaleLowerCase('es').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
+  const parent = Object.keys(catalogSubcategories).find((name) => keyFor(name) === keyFor(state.category));
   const options = parent ? catalogSubcategories[parent] : [];
   select.innerHTML = '<option value="">Todo</option>' + options.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
   select.disabled = !parent;
