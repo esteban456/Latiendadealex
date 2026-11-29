@@ -53,7 +53,17 @@
   function toProduct(record) {
     const name = String(pick(record, aliases.name) || '').trim();
     const sku = String(pick(record, aliases.sku) || '').trim();
-    const category = String(pick(record, aliases.category) || '').trim();
+    const rawCategory = String(pick(record, aliases.category) || '').trim();
+    const categoryPaths = rawCategory.split(/,\\s*(?=[^,]*>)/).map((path) => {
+      const [parent, subcategory = ''] = path.split(/\\s*>\\s*/, 2);
+      return { parent: parent.trim(), subcategory: subcategory.trim() };
+    });
+    const category = categoryPaths.find((path) => path.parent)?.parent || rawCategory;
+    const categoryBrands = [...new Set(categoryPaths.map((path) => path.subcategory).filter(Boolean))];
+    const explicitBrand = String(pick(record, aliases.brand) || '').trim();
+    const matchedBrands = categoryBrands.filter((brand) => normalize(name).includes(normalize(brand)));
+    const inferredBrand = categoryBrands.length === 1 ? categoryBrands[0] : matchedBrands.length === 1 ? matchedBrands[0] : '';
+    const brand = explicitBrand || inferredBrand;
     const image = String(pick(record, aliases.image) || '').trim();
     const imageList = String(pick(record, aliases.images) || '').split(/[|;\n]/).map((item) => item.trim()).filter(Boolean);
     const images = [...new Set([image, ...imageList])].slice(0, 8);
@@ -71,7 +81,7 @@
     const variationPrice = number(pick(record, aliases.variationPrice));
     const credit = String(pick(record, aliases.credit)).toLowerCase();
     return {
-      name, sku, brand: String(pick(record, aliases.brand) || '').trim(),
+      name, sku, brand,
       cost, price, discountPrice, stock, active, category,
       description: String(pick(record, aliases.description) || '').trim().slice(0, 500),
       variations, variationPrice, image: images[0] || '', images,
