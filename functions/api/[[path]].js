@@ -248,24 +248,108 @@ function classifyStoredProduct(product) {
   if (/gaming|consola|videojuego|juego/.test(name)) return 'Juegos y Pasatiempos';
   return LEGACY_CATEGORY_FALLBACK.get(oldCategory) || null;
 }
+const CATALOG_SUBCATEGORIES = {
+  'Tu TV': ['TELEVISORES', 'Decodificadores y ONN para tu TV!', 'Base Televisor', 'MONITORES'],
+  Smartwatch: ['REDMI', 'XIAOMI', 'APPLE WATCH', 'HUAWEI', 'KALLEY', 'SMARTWATCH'],
+  Hogar: ['LAVADORAS', 'AIRE ACONDICIONADO', 'VENTILADORES', 'ASPIRADORAS', 'ENCHUFES', 'TIMBRES', 'SEGURIDAD', 'PORTARETRATOS', 'ADAPTADORES ROCETAS', 'ALMUHADAS', 'PLANCHAS'],
+  Tablets: ['IPAD', 'LENOVO', 'SAMSUNG', 'KRONO', 'INFINIX', 'HUAWEI', 'TECNO', 'TABLETS'],
+  Cocina: ['Neveras', 'Ollas a Presión', 'Ollas Arroceras', 'Sartenes', 'SET de cubiertos', 'Sanducheras', 'Asadores', 'Cafeteras', 'CUCHILLOS', 'Recipientes herméticos', 'Termos', 'Parrilla para Arepas', 'PURIFICADORES', 'DISPENSADORES', 'SET DE OLLAS', 'OLLAS MULTIDUNCIONAL', 'VAJILLAS', 'MOLINOS Y PROCESADORES', 'BASCULAS Y GRAMERAS', 'HORNOS TOSTADORES', 'MICROONDAS', 'EXPRIMIDORES Y EXTRACTORES', 'BATIDORAS', 'WAFFLERAS', 'PRENSAS', 'LONCHERAS', 'LICUADORAS', 'REFRACTARIAS', 'CHOCOLATERAS', 'FREIDORA', 'HERVIDORES'],
+  'Cargadores y Power Bank': ['CARGADORES', 'CABLES', 'POWER BANK'],
+  'Cámara y Trípodes': ['Camara', 'Tripodes'],
+  'Audio y Micrófonos': ['MICROFONO CELULAR', 'MICROFONO PARLANTE'],
+  'Consolas y Videojuegos': ['XBOX', 'PLAYSTATION', 'CONSOLAS RETRO', 'CONTROLES', 'CARGADORES', 'CABLES Y CONECTORES'],
+  Impresoras: ['EPSON', 'IMPRESORAS PORTATILES', 'ROLLOS Y PAPEL FOTOGRÁFICO'],
+  'Portátiles y Monitores': ['MONITORES', 'HP', 'LENOVO', 'MAC', 'ACER', 'DELL'],
+  Proyectores: ['PROYECTORES', 'TELONES', 'APUNTADORES'],
+  'Accesorios Computador': ['MOUSE', 'ROUTERS', 'TECLADOS', 'CAMARA PC'],
+  'Crédito Android': ['SAMSUNG', 'ZTE', 'REDMI', 'OPPO', 'TECNO', 'INFINIX', 'MOTOROLA', 'HONOR'],
+  Celulares: ['SAMSUNG', 'APPLE', 'REDMI', 'MOTOROLA', 'INFINIX', 'HONOR', 'OPPO', 'POCO', 'TECNO', 'XIAOMI', 'ZTE', 'REALME', 'KALLEY', 'ULEFONE', 'ALCATEL', 'TCL', 'VIVO', 'FLECHAS / ROMPEMUROS'],
+  Sonido: ['JBL', 'FOL', 'TCL', 'KALLEY', 'XIAOMI', 'BOSE', 'harman kardon', 'OTROS'],
+};
+
+const CATALOG_PARENT_ALIASES = new Map([
+  ['iphone a credito', 'IPhone'],
+  ['navidad', 'Navidad'],
+]);
+function catalogKey(value) { return normalize(value).replace(/[^a-z0-9]/g, ''); }
+function canonicalCatalogParent(value) {
+  const key = catalogKey(value);
+  if (!key) return '';
+  const alias = [...CATALOG_PARENT_ALIASES].find(([name]) => catalogKey(name) === key)?.[1];
+  if (alias) return alias;
+  return STORE_CATEGORIES.find((name) => catalogKey(name) === key) || '';
+}
+function productMentionsSubcategory(product, subcategory) {
+  const haystack = normalize(`${product.name || ''} ${product.sku || ''} ${product.brand || ''}`);
+  const key = normalize(subcategory);
+  if (!key) return false;
+  const tokens = [key];
+  if (key.endsWith('es')) tokens.push(key.slice(0, -2));
+  if (key.endsWith('s')) tokens.push(key.slice(0, -1));
+  return tokens.some((token) => {
+    if (token.length <= 3) {
+      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(haystack);
+    }
+    return haystack.includes(token);
+  });
+}
+function classifySubcategory(product, parent, paths) {
+  const options = CATALOG_SUBCATEGORIES[parent] || [];
+  if (!options.length) return { value: '', ambiguous: false };
+  const existingBrand = options.find((item) => catalogKey(item) === catalogKey(product.brand));
+  if (existingBrand) return { value: existingBrand, ambiguous: false };
+  const pathOptions = [...new Set(paths
+    .filter((item) => item.parent === parent && item.subcategory)
+    .map((item) => options.find((option) => catalogKey(option) === catalogKey(item.subcategory)))
+    .filter(Boolean))];
+  if (pathOptions.length === 1) return { value: pathOptions[0], ambiguous: false };
+  const candidates = pathOptions.length ? pathOptions : options;
+  const mentioned = candidates.filter((item) => productMentionsSubcategory(product, item));
+  if (mentioned.length === 1) return { value: mentioned[0], ambiguous: false };
+  return { value: '', ambiguous: pathOptions.length > 1 || mentioned.length > 1 };
+}
 async function reclassifyStoredProducts(db) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const rows = (await db.prepare('SELECT id, data FROM products').all()).results || [];
   const updates = [];
   const counts = {};
+  const subcategoryCounts = {};
   const unclassifiedExamples = [];
+  const ambiguousExamples = [];
   let unchanged = 0;
+  let subcategoriesAssigned = 0;
+  let ambiguousSubcategories = 0;
   for (const row of rows) {
     const product = JSON.parse(row.data);
-    const category = classifyStoredProduct(product);
+    const categoryValues = [...(product.categories || []).map((item) => item.name), product.category].filter(Boolean);
+    const paths = categoryValues.flatMap((value) => String(value).split(/,\\s*(?=[^,]*>)/).map((part) => {
+      const [rawParent, rawSubcategory = ''] = part.split(/\\s*>\\s*/, 2);
+      const parent = canonicalCatalogParent(rawParent);
+      return { parent, subcategory: rawSubcategory.trim() };
+    }));
+    const category = paths.find((item) => item.parent)?.parent || classifyStoredProduct(product) || '';
     if (!category) {
-      if (unclassifiedExamples.length < 12) unclassifiedExamples.push({ name: product.name, category: product.categories?.[0]?.name || 'Sin categoría' });
+      if (unclassifiedExamples.length < 12) unclassifiedExamples.push({ name: product.name, category: categoryValues[0] || 'Sin categoría' });
       continue;
     }
-    const current = product.categories?.[0]?.name || product.category || '';
-    if (normalize(current) === normalize(category) && product.categories?.length === 1) { unchanged++; continue; }
+    const subcategory = classifySubcategory(product, category, paths);
+    if (subcategory.ambiguous) {
+      ambiguousSubcategories += 1;
+      if (ambiguousExamples.length < 12) ambiguousExamples.push({ name: product.name, category, options: paths.filter((item) => item.parent === category && item.subcategory).map((item) => item.subcategory) });
+    }
+    const oldCategory = product.categories?.[0]?.name || product.category || '';
+    const categoryChanged = normalize(oldCategory) !== normalize(category) || (product.categories || []).length !== 1;
+    const brandChanged = Boolean(subcategory.value && product.brand !== subcategory.value);
+    if (!categoryChanged && !brandChanged) { unchanged += 1; continue; }
     product.categoriesBeforeTaxonomyUpdate ||= JSON.parse(JSON.stringify(product.categories || []));
     if (Object.prototype.hasOwnProperty.call(product, 'category')) product.categoryBeforeTaxonomyUpdate ||= product.category;
+    if (brandChanged) {
+      if (!Object.prototype.hasOwnProperty.call(product, 'brandBeforeTaxonomyUpdate')) product.brandBeforeTaxonomyUpdate = product.brand || '';
+      product.brand = subcategory.value;
+      subcategoriesAssigned += 1;
+      subcategoryCounts[subcategory.value] = (subcategoryCounts[subcategory.value] || 0) + 1;
+    }
     product.categories = [{ name: category, icon: CATEGORY_ICONS[category] || '📦' }];
     if (Object.prototype.hasOwnProperty.call(product, 'category')) product.category = category;
     updates.push({ id: row.id, data: JSON.stringify(product), category });
@@ -277,9 +361,8 @@ async function reclassifyStoredProducts(db) {
     await db.batch(batch);
   }
   if (updates.length) await refreshCatalogMeta(db);
-  return json({ ok: true, total: rows.length, updated: updates.length, unchanged, unclassified: unclassifiedExamples, unclassifiedTotal: rows.length - updates.length - unchanged, counts, unclassifiedExamples });
+  return json({ ok: true, total: rows.length, updated: updates.length, unchanged, subcategoriesAssigned, ambiguousSubcategories, ambiguousExamples, unclassified: unclassifiedExamples, unclassifiedTotal: rows.length - updates.length - unchanged, counts, subcategoryCounts, unclassifiedExamples });
 }
-
 async function adminApi(request, url, env) {
   if (!(await verifyAdminSession(request, env))) return json({ error: 'Inicia sesión como administrador.' }, 401);
   let body = {};
