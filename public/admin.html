@@ -106,7 +106,12 @@
       .admin-stats .admin-stat { border-radius:10px; }
       @media(max-width:600px){.admin-primary-actions{grid-template-columns:1fr}.admin-primary-actions .button{width:100%}}
     </style>
-</head>
+<style>
+.admin-filters { display:grid!important; grid-template-columns:repeat(2,minmax(240px,1fr)); gap:16px!important; padding:18px!important; background:#f5f7f8!important; border:1px solid #e1e7e9!important; border-radius:12px!important; }
+.admin-filter-field { display:grid; gap:7px; color:#293a42; font-weight:750; font-size:.83rem; }
+.admin-filter-field select { width:100%; min-height:46px; }
+@media(max-width:650px){.admin-filters{grid-template-columns:1fr}}
+</style></head>
   <body>
     <header class="topbar">
       <a class="brand" href="index.html"><img src="icon.png" alt="" /> LA TIENDA DE ALEX <span class="subtle">/ Admin</span></a>
@@ -164,8 +169,8 @@
       <header class="section-title"><span class="section-kicker">CATALOGO</span><h2>Mis productos</h2><p>Busca un producto para editarlo o agrega uno nuevo.</p></header>
       <section class="toolbar admin-primary-actions"><label class="admin-search-label" for="product-search">Buscar un producto</label><input id="product-search" class="search" type="search" placeholder="Escribe el nombre del producto…" /><button id="new-product" class="button">＋ Agregar producto</button></section>
       <section class="admin-filters" aria-label="Filtros del catálogo">
-        <select id="category-filter" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select>
-        <select id="subcategory-filter" aria-label="Filtrar por subcatálogo"><option value="">Todos los subcatálogos</option></select>
+        <label class="admin-filter-field"><span>Catálogo principal</span><select id="category-filter" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select></label>
+        <label class="admin-filter-field"><span>Subcatálogo</span><select id="subcategory-filter" aria-label="Filtrar por subcatálogo" disabled><option value="">Primero elige un catálogo</option></select></label>
         <select id="stock-filter" aria-label="Filtrar por inventario"><option value="">Todo el inventario</option><option value="available">Con existencias</option><option value="low">Pocas existencias (1 a 3)</option><option value="out">Agotados</option><option value="no-image">Sin imagen</option></select>
         <button id="reset-filters" class="button secondary" type="button">Limpiar filtros</button>
       </section>
