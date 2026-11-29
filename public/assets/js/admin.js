@@ -448,9 +448,9 @@ async function exportProducts(format) {
     const { products, categories } = await collectProducts(format === 'csv');
     const stamp = new Date().toISOString().slice(0, 10);
     if (format === 'csv') {
-      const columns = ['id', 'name', 'brand', 'category', 'price', 'stock', 'image', 'description'];
+      const columns = ['id', 'sku', 'name', 'brand', 'category', 'price', 'stock', 'image', 'description'];
       const rows = products.map((product) => [
-        product.id, product.name, product.brand, product.categories?.[0]?.name || '', product.price, product.stock, product.image,
+        product.id, product.sku || '', product.name, product.brand, product.categories?.[0]?.name || '', product.price, product.stock, product.image,
         String(product.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
       ]);
       const content = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
