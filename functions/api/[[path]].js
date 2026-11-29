@@ -353,6 +353,7 @@ async function adminList(db, url, env) {
   const id = url.searchParams.get('id');
   const q = normalize(url.searchParams.get('q') || '');
   const category = url.searchParams.get('category') || '';
+  const subcategory = url.searchParams.get('subcategory') || '';
   const stock = url.searchParams.get('stock') || '';
   const summary = {
     total: products.length,
@@ -365,6 +366,7 @@ async function adminList(db, url, env) {
     if (id && product.id !== id) return false;
     if (q && !normalize(`${product.name} ${product.brand || ''} ${product.id} ${(product.categories || []).map((cat) => cat.name).join(' ')}`).includes(q)) return false;
     if (category && !(product.categories || []).some((cat) => cat.name === category)) return false;
+    if (subcategory && String(product.brand || '').toLocaleLowerCase('es') !== subcategory.toLocaleLowerCase('es')) return false;
     const units = Number(product.stock || 0);
     if (stock === 'available' && units <= 0) return false;
     if (stock === 'low' && (units <= 0 || units > 3)) return false;
@@ -376,7 +378,8 @@ async function adminList(db, url, env) {
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
   const meta = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
   const catalog = meta?.data ? JSON.parse(meta.data) : { categories: [] };
-  return json({ products: products.slice(offset, offset + limit).map((product) => withImageKit(product, env)), total: products.length, offset, limit, categories: catalog.categories || [], summary });
+  const subcategories = [...new Set((await db.prepare('SELECT data FROM products').all()).results.map((row) => JSON.parse(row.data).brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  return json({ products: products.slice(offset, offset + limit).map((product) => withImageKit(product, env)), total: products.length, offset, limit, categories: catalog.categories || [], subcategories, summary });
 }
 
 function normalizeMatchCode(value) {
