@@ -29,6 +29,17 @@
     return String(value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[ _-]+/g, ' ');
   }
 
+  const canonicalCatalogs = [
+    'Celulares','IPhone','Celulares Exhibición','Crédito Android','Tecnología para tu negocio','Ejercicio y salud','Almacenamiento','Accesorios Computador','Bebés','Mascotas','Gafas','Iluminación y decoración','Energía solar','Juguetes','Accesorios Motos/Carros','Proyectores','Portátiles y Monitores','Patinetas Eléctricas','Maquinaria','Juegos y Pasatiempos','Impresoras','Consolas y Videojuegos','Accesorios Celular','Audio y Micrófonos','Belleza y Cuidado Personal','Cámara de Seguridad','Cámara y Trípodes','Cargadores y Power Bank','Cocina','Tablets','Hogar','Smartwatch','Drones','Tu TV','Motos Eléctricas','Audífonos','Sonido','Navidad',
+  ];
+  const catalogAliases = new Map([['iphone a credito', 'IPhone']]);
+  const catalogKey = (value) => normalize(value).replace(/[^a-z0-9]/g, '');
+  function canonicalCatalogName(value) {
+    const key = catalogKey(value);
+    const alias = [...catalogAliases].find(([name]) => catalogKey(name) === key)?.[1];
+    return alias || canonicalCatalogs.find((name) => catalogKey(name) === key) || String(value || '').trim();
+  }
+
   function pick(record, names) {
     const keys = Object.keys(record);
     const normalizedNames = [...names].map(normalize).sort((a, b) => b.length - a.length);
@@ -58,7 +69,7 @@
       const [parent, subcategory = ''] = path.split(/\s*>\s*/, 2);
       return { parent: parent.trim(), subcategory: subcategory.trim() };
     });
-    const category = categoryPaths.find((path) => path.parent)?.parent || rawCategory;
+    const category = canonicalCatalogName(categoryPaths.find((path) => path.parent)?.parent || rawCategory);
     const categoryBrands = [...new Set(categoryPaths.map((path) => path.subcategory).filter(Boolean))];
     const explicitBrand = String(pick(record, aliases.brand) || '').trim();
     const matchedBrands = categoryBrands.filter((brand) => normalize(name).includes(normalize(brand)));
