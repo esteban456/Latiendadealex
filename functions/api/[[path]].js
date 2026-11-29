@@ -206,7 +206,7 @@ function classifyStoredProduct(product) {
   const phoneSpec = /\b\d+\s?gb\s*\+\s?\d+\s?gb\b|\bdual sim\b|\bsingle sim\b/.test(name);
   const accessoryCategory = /accesorios de celular/.test(oldCategory);
   const genericPhoneModel = (accessoryCategory || /otros productos/.test(oldCategory)) && phoneSpec && !/laptop|notebook|tablet|monitor|ssd|disco duro|impresora|camara|reloj|parlante|televisor|\btv\b/.test(name);
-  const phoneModel = phoneCategory || /celular|smartphone|iphone/.test(name) || (knownPhoneBrand && (/\b\d{2,4}\s?(gb|tb)\b|\b\d{1,2}\s?\+\s?\d{2,4}\s?(gb|tb)\b|\b(?:hot|note|redmi|poco|reno|spark)\s?\d+\b/.test(name) || /^m19\d{2}/.test(normalize(product.sku || '')))) || genericPhoneModel;
+  const phoneModel = phoneCategory || /celular|smartphone|iphone/.test(name) || /^m19\d{2}/.test(normalize(product.sku || '')) || (knownPhoneBrand && (/\b\d{2,4}\s?(gb|tb)\b|\b\d{1,2}\s?\+\s?\d{2,4}\s?(gb|tb)\b|\b(?:hot|note|redmi|poco|reno|spark)\s?\d+\b/.test(name))) || genericPhoneModel;
   const phoneAccessory = /funda|carcasa|case|protector|vidrio templado|soporte para celular|soporte celular|holder celular|pop socket/.test(name) && (phoneCategory || accessoryCategory || /celular|smartphone|iphone|telefono/.test(name));
   if (/cargador|carga rapida|power bank|bateria externa|cable usb|cable tipo c|adaptador de corriente/.test(name)) return 'Cargadores y Power Bank';
   if (/base de techo/.test(name)) return 'Tu TV';
@@ -301,6 +301,9 @@ function classifySubcategory(product, parent, paths) {
   if (!options.length) return { value: '', ambiguous: false };
   if (parent === 'Tu TV' && /base de techo/.test(normalize(product.name || ''))) {
     return { value: 'Base Televisor', ambiguous: false };
+  }
+  if (parent === 'Celulares' && /^m19\d{2}/.test(normalize(product.sku || ''))) {
+    return { value: 'REDMI', ambiguous: false };
   }
   const existingBrand = options.find((item) => catalogKey(item) === catalogKey(product.brand));
   if (existingBrand) return { value: existingBrand, ambiguous: false };
