@@ -1,6 +1,35 @@
 const $ = (selector) => document.querySelector(selector);
 const categoryOptions = ['Navidad'];
 const state = { csrf: '', offset: 0, limit: 50, total: 0, search: '', category: '', subcategory: '', stock: '', categories: [], subcategories: [], uploadingImage: false };
+const catalogSubcategories = {
+  'Tu TV!': ['TELEVISORES', 'Decodificadores y ONN para tu TV!', 'Base Televisor', 'MONITORES'],
+  Smartwatch: ['REDMI', 'XIAOMI', 'APPLE WATCH', 'HUAWEI', 'KALLEY', 'SMARTWATCH'],
+  Hogar: ['LAVADORAS', 'AIRE ACONDICIONADO', 'VENTILADORES', 'ASPIRADORAS', 'ENCHUFES', 'TIMBRES', 'SEGURIDAD', 'PORTARETRATOS', 'ADAPTADORES ROCETAS', 'ALMUHADAS', 'PLANCHAS'],
+  Tablets: ['IPAD', 'LENOVO', 'SAMSUNG', 'KRONO', 'INFINIX', 'HUAWEI', 'TECNO', 'TABLETS'],
+  Cocina: ['Neveras', 'Ollas a Presión', 'Ollas Arroceras', 'Sartenes', 'SET de cubiertos', 'Sanducheras', 'Asadores', 'Cafeteras', 'CUCHILLOS', 'Recipientes herméticos', 'Termos', 'Parrilla para Arepas', 'PURIFICADORES', 'DISPENSADORES', 'SET DE OLLAS', 'OLLAS MULTIDUNCIONAL', 'VAJILLAS', 'MOLINOS Y PROCESADORES', 'BASCULAS Y GRAMERAS', 'HORNOS TOSTADORES', 'MICROONDAS', 'EXPRIMIDORES Y EXTRACTORES', 'BATIDORAS', 'WAFFLERAS', 'PRENSAS', 'LONCHERAS', 'LICUADORAS', 'REFRACTARIAS', 'CHOCOLATERAS', 'FREIDORA', 'HERVIDORES'],
+  'Cargadores y Power Bank': ['CARGADORES', 'CABLES', 'POWER BANK'],
+  'Camara y Tripodes': ['Camara', 'Tripodes'],
+  'Audio y Microfonos': ['MICROFONO CELULAR', 'MICROFONO PARLANTE'],
+  'Consolas y Videojuegos': ['XBOX', 'PLAYSTATION', 'CONSOLAS RETRO', 'CONTROLES', 'CARGADORES', 'CABLES Y CONECTORES'],
+  Impresoras: ['EPSON', 'IMPRESORAS PORTATILES', 'ROLLOS Y PAPEL FOTOGRÁFICO'],
+  'Portatiles y Monitores': ['MONITORES', 'HP', 'LENOVO', 'MAC', 'ACER', 'DELL'],
+  Proyectores: ['PROYECTORES', 'TELONES', 'APUNTADORES'],
+  'Accesorios Computador': ['MOUSE', 'ROUTERS', 'TECLADOS', 'CAMARA PC'],
+  'Credito Android': ['SAMSUNG', 'ZTE', 'REDMI', 'OPPO', 'TECNO', 'INFINIX', 'MOTOROLA', 'HONOR'],
+  Celulares: ['SAMSUNG', 'APPLE', 'REDMI', 'MOTOROLA', 'INFINIX', 'HONOR', 'OPPO', 'POCO', 'TECNO', 'XIAOMI', 'ZTE', 'REALME', 'KALLEY', 'ULEFONE', 'ALCATEL', 'TCL', 'VIVO', 'FLECHAS / ROMPEMUROS'],
+  Sonido: ['JBL', 'FOL', 'TCL', 'KALLEY', 'XIAOMI', 'BOSE', 'harman kardon', 'OTROS'],
+};
+function paintSubcategoryOptions() {
+  const select = $('#subcategory-filter');
+  if (!select) return;
+  const parent = Object.keys(catalogSubcategories).find((name) => name.toLocaleLowerCase('es') === state.category.toLocaleLowerCase('es'));
+  const options = parent ? catalogSubcategories[parent] : [];
+  select.innerHTML = '<option value="">Todo</option>' + options.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+  select.disabled = !parent;
+  if (!options.includes(state.subcategory)) state.subcategory = '';
+  select.value = state.subcategory;
+}
+
 let productImages = [];
 const authView = $('#admin-login-view');
 const appView = $('#admin-app');
@@ -339,6 +368,8 @@ $('#product-search').addEventListener('input', () => {
 $('#subcategory-filter').addEventListener('change', () => { state.subcategory = $('#subcategory-filter').value; state.offset = 0; loadProducts().catch((error) => notice(error.message, 'error')); });
 $('#category-filter').addEventListener('change', () => {
   state.category = $('#category-filter').value;
+  state.subcategory = '';
+  paintSubcategoryOptions();
   state.offset = 0;
   loadProducts().catch((error) => notice(error.message, 'error'));
 });
