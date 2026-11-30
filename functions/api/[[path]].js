@@ -446,7 +446,8 @@ async function adminApi(request, url, env) {
 
 async function adminList(db, url, env) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
-  let products = (await db.prepare('SELECT data FROM products').all()).results.map((row) => JSON.parse(row.data));
+  const allProducts = (await db.prepare('SELECT data FROM products').all()).results.map((row) => JSON.parse(row.data));
+  let products = allProducts;
   const id = url.searchParams.get('id');
   const q = normalize(url.searchParams.get('q') || '');
   const category = url.searchParams.get('category') || '';
@@ -484,7 +485,7 @@ async function adminList(db, url, env) {
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
   const meta = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
   const catalog = meta?.data ? JSON.parse(meta.data) : { categories: [] };
-  const subcategories = [...new Set((await db.prepare('SELECT data FROM products').all()).results.map((row) => JSON.parse(row.data).brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const subcategories = [...new Set(allProducts.map((product) => product.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   return json({ products: products.slice(offset, offset + limit).map((product) => withImageKit(product, env)), total: products.length, offset, limit, categories: catalog.categories || [], subcategories, summary });
 }
 
