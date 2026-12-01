@@ -11,7 +11,7 @@
     gif: 'image/gif',
     avif: 'image/avif',
   };
-  const MAX_ENTRIES = 300;
+  const MAX_ENTRIES = 1200;
   const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
   const MAX_TOTAL_BYTES = 120 * 1024 * 1024;
   const EOCD_SIGNATURE = 0x06054b50;
