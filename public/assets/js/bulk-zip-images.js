@@ -1,5 +1,5 @@
 /* Importa un ZIP de imágenes y asigna cada foto al producto cuyo código/SKU
-   coincide con el nombre del archivo. Todo el proceso se revisa antes de subir. */
+   coincide con el nombre de la carpeta que contiene la imagen. */
 (function () {
   'use strict';
 
@@ -147,10 +147,11 @@
       const data = await request('/api/admin/products/codes');
       const index = buildIndex(data.products || []);
       const rows = images.map((image) => {
-        const code = normalizeCode(image.name);
+        const code = normalizeCode(image.folderCode);
         const matches = [...new Map((index.get(code) || []).map((product) => [product.id, product])).values()];
         const row = {
           file: image,
+          archivePath: image.archivePath || image.name,
           url: URL.createObjectURL(image),
           code,
           product: null,
@@ -189,7 +190,7 @@
       if (recortado) {
         setNotice(`El ZIP tiene más de ${MAX_BATCH} imágenes; solo se procesarán las primeras ${MAX_BATCH}. Listas: ${listas}.`, 'error');
       } else if (!listas) {
-        setNotice('Ninguna imagen coincide con un código de producto. Revisa los nombres de los archivos.', 'error');
+        setNotice('Ninguna carpeta coincide con el SKU de un producto. Revisa que cada imagen esté dentro de una carpeta nombrada con el SKU.', 'error');
       } else {
         setNotice(`Listo: ${listas} imágenes coinciden y se pueden asignar.`, 'success');
       }
