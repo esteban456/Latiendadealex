@@ -171,12 +171,12 @@
       <section class="admin-filters" aria-label="Filtros del catálogo">
         <label class="admin-filter-field"><span>Catálogo principal</span><select id="category-filter" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select></label>
         <label class="admin-filter-field"><span>Subcatálogo</span><select id="subcategory-filter" aria-label="Filtrar por subcatálogo" disabled><option value="">Primero elige un catálogo</option></select></label>
-        <select id="stock-filter" aria-label="Filtrar por inventario"><option value="">Todo el inventario</option><option value="available">Con existencias</option><option value="low">Pocas existencias (1 a 3)</option><option value="out">Agotados</option><option value="no-image">Sin imagen</option></select>
+        <select id="stock-filter" aria-label="Filtrar productos"><option value="">Todo el inventario</option><option value="available">Con existencias</option><option value="low">Pocas existencias (1 a 3)</option><option value="out">Agotados</option><option value="no-image">Sin imagen</option><option value="recent-images">Imágenes agregadas (últimos 7 días)</option></select>
         <button id="reset-filters" class="button secondary" type="button">Limpiar filtros</button>
       </section>
       <details class="admin-tools-disclosure"><summary>Más opciones para administrar productos</summary><section class="admin-tools" aria-label="Herramientas del catálogo">
         <button id="export-csv" class="button secondary" type="button">Exportar resultados CSV</button>
-        <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button>
+        <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
         <button id="reclassify-categories" class="button secondary" type="button">Reparar catálogos y subcatálogos</button>
       </section></details>
       <section class="table-card">
@@ -266,9 +266,9 @@
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261201-500-images" defer></script>
-    <script src="assets/js/admin.js?v=20261201-four-per-product" defer></script>
+    <script src="assets/js/admin.js?v=20261201-image-cleanup" defer></script>
     <script src="assets/js/bulk-products.js?v=20261129-catalog-normalization" defer></script>
-    <script src="assets/js/bulk-zip-images.js?v=20261201-four-per-product" defer></script>
+    <script src="assets/js/bulk-zip-images.js?v=20261201-image-cleanup" defer></script>
 
       <script src="assets/js/motion.js?v=20261126-soft" defer></script>
   </body>
