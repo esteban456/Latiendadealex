@@ -112,7 +112,7 @@ function renderOffers(products) {
 function renderFeatured(products) {
   const container = $('[data-featured]');
   if (!container) return;
-  const featured = pickFeatured(products, 4);
+  const featured = pickFeatured(products, 8);
   container.innerHTML = featured.length
     ? featured.map(productCard).join('')
     : '<div class="empty" style="grid-column:1/-1"><div class="ico">📦</div><b>No hay productos destacados</b></div>';
