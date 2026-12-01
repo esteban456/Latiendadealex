@@ -633,8 +633,8 @@ async function adminSave(db, body, refreshMeta = true) {
   const slug = clean(body.slug, 180) || normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 160);
   const requestedImages = Array.isArray(body.images) ? body.images : null;
   const images = requestedImages
-    ? [...new Set(requestedImages.map((item) => clean(item, 2000)).filter(Boolean))].slice(0, 8)
-    : (clean(body.image, 2000) ? [clean(body.image, 2000)] : (previous.images?.length ? previous.images.slice(0, 8) : (previous.image ? [previous.image] : [])));
+    ? [...new Set(requestedImages.map((item) => clean(item, 2000)).filter(Boolean))].slice(0, 4)
+    : (clean(body.image, 2000) ? [clean(body.image, 2000)] : (previous.images?.length ? previous.images.slice(0, 4) : (previous.image ? [previous.image] : [])));
   const requestedPrimary = clean(body.image, 2000);
   const image = requestedPrimary && images.includes(requestedPrimary) ? requestedPrimary : (images[0] || '');
   const cashVariant = previous.variants?.find((variant) => /contado/i.test(variant.label)) || previous.variants?.[0];
@@ -690,7 +690,7 @@ async function adminAddImages(db, body) {
     const current = Array.isArray(product.images) && product.images.length
       ? product.images.filter(Boolean)
       : (product.image ? [product.image] : []);
-    const images = [...new Set([...current, ...additions])].slice(0, 8);
+    const images = [...new Set([...current, ...additions])].slice(0, 4);
     if (!images.length) { skipped.push({ id, reason: 'Sin espacio' }); continue; }
     product.images = images;
     if (!product.image || !images.includes(product.image)) product.image = images[0];
