@@ -758,7 +758,7 @@ async function adminDeleteAllImages(env) {
   if (!env.DB) return json({ error: 'Falta vincular la base de datos del catálogo.' }, 503);
   if (!env.IMAGEKIT_PRIVATE_KEY) return json({ error: 'Configura IMAGEKIT_PRIVATE_KEY en los secretos de Cloudflare.' }, 503);
 
-  const folder = `/${String(env.IMAGEKIT_FOLDER || '/Latiendadealex').replace(/^\\/+|\\/+$/g, '')}`;
+  const folder = `/${String(env.IMAGEKIT_FOLDER || '/Latiendadealex').replace(/^\/+|\/+$/g, '')}`;
   const authorization = `Basic ${btoa(`${env.IMAGEKIT_PRIVATE_KEY}:`)}`;
   const listUrl = new URL('https://api.imagekit.io/v1/files');
   listUrl.searchParams.set('type', 'file');
