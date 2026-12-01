@@ -207,29 +207,6 @@ async function loadOrders() {
   $('#orders-table').hidden = data.orders.length === 0;
 }
 
-function isAndroidPhoneCategory(category, brand = '', name = '') {
-  const categoryText = String(category || '');
-  const productText = `${brand} ${name}`;
-  const isPhone = /celular|smartphone|tel[eé]fono|android/i.test(categoryText);
-  const isApple = /apple|iphone/i.test(`${categoryText} ${productText}`);
-  return isPhone && !isApple;
-}
-
-const PHONE_BACKGROUND_TEMPLATES = {
-  'phone-ice': '/assets/img/plantilla/Fondo%20Para%20Celulares.jpg',
-  'phone-sky': '/assets/img/plantilla/Fondo%20Para%20Celulares%202.jpg',
-  'phone-lilac': '/assets/img/plantilla/Fondo%20Para%20Celulares%203.jpg',
-};
-
-function syncImageBackgroundField() {
-  const field = $('#image-background-field');
-  if (!field) return;
-  field.hidden = !isAndroidPhoneCategory($('#field-category').value, $('#field-brand').value, $('#field-name').value);
-}
-
-$('#field-category').addEventListener('input', syncImageBackgroundField);
-$('#field-brand').addEventListener('input', syncImageBackgroundField);
-$('#field-name').addEventListener('input', syncImageBackgroundField);
 
 function showEditor(product = null) {
   productForm.reset();
@@ -245,8 +222,6 @@ function showEditor(product = null) {
   applyCost();
   $('#field-stock').value = product?.stock ?? 0;
   $('#field-category').value = product?.categories?.[0]?.name || '';
-  $('#field-image-background').value = product?.imageBackground || 'phone-ice';
-  syncImageBackgroundField();
   $('#field-description').value = product?.description || '';
   productImages = [...new Set((product?.images?.length ? product.images : (product?.image ? [product.image] : [])).filter(Boolean))].slice(0, 8);
   $('#field-image').value = productImages[0] || '';
@@ -525,36 +500,15 @@ async function uploadProductImage(file) {
   saveButton.textContent = 'Subiendo imagen…';
   try {
     notice('Preparando imagen…');
-    const isPhone = isAndroidPhoneCategory($('#field-category').value, $('#field-brand').value, $('#field-name').value);
-    const templatePath = isPhone ? (PHONE_BACKGROUND_TEMPLATES[$('#field-image-background').value] || PHONE_BACKGROUND_TEMPLATES['phone-ice']) : '/assets/img/plantilla.jpg';
-    const templateResponse = await fetch(templatePath, { cache: 'force-cache' });
-    if (!templateResponse.ok) throw new Error('No se encontró la plantilla de imagen.');
-    const templateBitmap = await createImageBitmap(await templateResponse.blob());
-    let hubBitmap = null;
-    if (isPhone) {
-      const hubResponse = await fetch('/assets/img/plantilla/Hub.png', { cache: 'force-cache' });
-      if (!hubResponse.ok) throw new Error('No se encontró la capa Hub para los fondos de celular.');
-      hubBitmap = await createImageBitmap(await hubResponse.blob());
-    }
     const productBitmap = await createImageBitmap(file, { resizeWidth: 1400, resizeQuality: 'high' });
     const canvas = document.createElement('canvas');
-    canvas.width = templateBitmap.width;
-    canvas.height = templateBitmap.height;
+    canvas.width = productBitmap.width;
+    canvas.height = productBitmap.height;
     const context = canvas.getContext('2d');
-    context.drawImage(templateBitmap, 0, 0, canvas.width, canvas.height);
-    if (hubBitmap) context.drawImage(hubBitmap, 0, 0, canvas.width, canvas.height);
-    const maxWidth = canvas.width * 0.72;
-    const maxHeight = canvas.height * 0.43;
-    const scale = Math.min(maxWidth / productBitmap.width, maxHeight / productBitmap.height);
-    const productWidth = productBitmap.width * scale;
-    const productHeight = productBitmap.height * scale;
-    const x = (canvas.width - productWidth) / 2;
-    const y = canvas.height * 0.49 - productHeight / 2;
-    context.drawImage(productBitmap, x, y, productWidth, productHeight);
+    if (!context) throw new Error('No se pudo preparar la imagen en este navegador.');
+    context.drawImage(productBitmap, 0, 0);
     productBitmap.close();
-    templateBitmap.close();
-    hubBitmap?.close();
-    const dataUrl = canvas.toDataURL('image/webp', 0.78);
+    const dataUrl = canvas.toDataURL('image/webp', 0.82);
     if (dataUrl.length > 5_300_000) throw new Error('La imagen sigue siendo muy pesada. Prueba con otra más pequeña.');
     $('#image-preview').src = dataUrl;
     $('#image-preview').hidden = false;
@@ -573,7 +527,7 @@ async function uploadProductImage(file) {
       throw error;
     } finally { clearTimeout(uploadTimeout); }
     addProductImage(uploaded.image);
-    notice(isPhone ? 'Imagen compuesta con el fondo seleccionado y Hub; el celular quedó centrado. Guarda el producto para aplicar los cambios.' : 'Imagen subida y centrada sobre la plantilla. Guarda el producto para aplicar los cambios.', 'success');
+    notice('Imagen subida. Guarda el producto para aplicar los cambios.', 'success');
   } catch (error) {
     if (!localPreviewReady) {
       $('#image-preview').src = existingImage;
@@ -715,7 +669,6 @@ productForm.addEventListener('submit', async (event) => {
     offerCredit: $('#field-credit-enabled').checked,
     creditPrice: $('#field-credit-enabled').checked ? Number($('#field-credit-price').value || $('#field-price').value) : null,
     stock: Number($('#field-stock').value), category,
-    imageBackground: isAndroidPhoneCategory(category, $('#field-brand').value, name) ? $('#field-image-background').value : '',
     description: $('#field-description').value, image: productImages[0] || '', images: productImages, csrf: state.csrf,
   };
   const saveController = new AbortController();
