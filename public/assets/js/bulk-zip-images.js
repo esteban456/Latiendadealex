@@ -204,43 +204,17 @@
     }
   }
 
-  async function composeImage(file, product) {
+  async function composeImage(file) {
     if (file.size > 15 * 1024 * 1024) throw new Error('La imagen supera 15 MB.');
-    const isPhone = typeof isAndroidPhoneCategory === 'function'
-      && isAndroidPhoneCategory(product.category || '', product.brand || '', product.name || '');
-    const templates = typeof PHONE_BACKGROUND_TEMPLATES !== 'undefined' ? PHONE_BACKGROUND_TEMPLATES : {};
-    const background = product.imageBackground || 'phone-ice';
-    const templatePath = isPhone
-      ? (templates[background] || templates['phone-ice'] || '/assets/img/plantilla.jpg')
-      : '/assets/img/plantilla.jpg';
-
-    const templateResponse = await fetch(templatePath, { cache: 'force-cache' });
-    if (!templateResponse.ok) throw new Error('No se encontró la plantilla de imagen.');
-    const templateBitmap = await createImageBitmap(await templateResponse.blob());
-    let hubBitmap = null;
-    if (isPhone) {
-      const hubResponse = await fetch('/assets/img/plantilla/Hub.png', { cache: 'force-cache' });
-      if (!hubResponse.ok) throw new Error('No se encontró la capa Hub para celulares.');
-      hubBitmap = await createImageBitmap(await hubResponse.blob());
-    }
-
-    const productBitmap = await createImageBitmap(file, { resizeWidth: 1400, resizeQuality: 'high' });
+    const bitmap = await createImageBitmap(file, { resizeWidth: 1400, resizeQuality: 'high' });
     const canvas = document.createElement('canvas');
-    canvas.width = templateBitmap.width;
-    canvas.height = templateBitmap.height;
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
     const context = canvas.getContext('2d');
-    context.drawImage(templateBitmap, 0, 0, canvas.width, canvas.height);
-    if (hubBitmap) context.drawImage(hubBitmap, 0, 0, canvas.width, canvas.height);
-    const maxWidth = canvas.width * 0.72;
-    const maxHeight = canvas.height * 0.43;
-    const scale = Math.min(maxWidth / productBitmap.width, maxHeight / productBitmap.height);
-    const productWidth = productBitmap.width * scale;
-    const productHeight = productBitmap.height * scale;
-    context.drawImage(productBitmap, (canvas.width - productWidth) / 2, canvas.height * 0.49 - productHeight / 2, productWidth, productHeight);
-    productBitmap.close();
-    templateBitmap.close();
-    hubBitmap?.close();
-    const dataUrl = canvas.toDataURL('image/webp', 0.78);
+    if (!context) throw new Error('No se pudo preparar la imagen en este navegador.');
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const dataUrl = canvas.toDataURL('image/webp', 0.82);
     if (dataUrl.length > 5_300_000) throw new Error('La imagen sigue siendo muy pesada.');
     return dataUrl;
   }
@@ -292,7 +266,7 @@
         row.status = 'uploading';
         render();
         try {
-          const dataUrl = await composeImage(row.file, row.product);
+          const dataUrl = await composeImage(row.file);
           const uploaded = await uploadDataUrl(dataUrl, csrf);
           row.uploadedUrl = uploaded.image;
           row.status = 'uploaded';
