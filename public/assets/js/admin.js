@@ -731,7 +731,7 @@ $('#delete-all-images')?.addEventListener('click', async () => {
       const result = await request('/api/admin/products/images/all', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf: state.csrf }),
+        body: JSON.stringify({ csrf: state.csrf, confirm: 'DELETE_ALL_IMAGES' }),
       });
       deletedImages += Number(result.deletedImages || 0);
       done = Boolean(result.done);
