@@ -713,3 +713,40 @@ $('#delete-all-products')?.addEventListener('click', async () => {
   } catch (error) { notice(error.message, 'error'); }
   finally { button.disabled = false; }
 });
+
+$('#delete-all-images')?.addEventListener('click', async () => {
+  if (!confirm('Se eliminarán de forma permanente todas las imágenes de la carpeta de la tienda en ImageKit y se quitarán las fotos de todos los productos. Esta acción no se puede deshacer. ¿Continuar?')) return;
+  if (!confirm('Confirmación final: ¿borrar todas las imágenes de la tienda y vaciar sus galerías?')) return;
+  const button = $('#delete-all-images');
+  button.disabled = true;
+  let deletedImages = 0;
+  try {
+    let done = false;
+    let attempts = 0;
+    while (!done && attempts < 1000) {
+      attempts += 1;
+      notice(deletedImages
+        ? `Eliminando imágenes de ImageKit… ${deletedImages.toLocaleString('es-CO')} borradas.`
+        : 'Conectando con ImageKit…');
+      const result = await request('/api/admin/products/images/all', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csrf: state.csrf }),
+      });
+      deletedImages += Number(result.deletedImages || 0);
+      done = Boolean(result.done);
+      if (done) {
+        state.offset = 0;
+        await loadProducts();
+        notice(`Listo: se borraron ${deletedImages.toLocaleString('es-CO')} imágenes de ImageKit y se vaciaron las galerías de ${Number(result.productsUpdated || 0).toLocaleString('es-CO')} productos.`, 'success');
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+    if (!done) throw new Error('El proceso llegó al límite de pasos. Vuelve a pulsar el botón para continuar.');
+  } catch (error) {
+    notice(`Se habían borrado ${deletedImages.toLocaleString('es-CO')} imágenes antes del error. ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
