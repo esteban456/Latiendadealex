@@ -228,7 +228,7 @@
     <div id="bulk-zip-modal" class="modal" hidden>
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="bulk-zip-title">
         <header class="modal-heading"><h2 id="bulk-zip-title">Importar imágenes por código</h2><button id="bulk-zip-close" class="close" type="button" aria-label="Cerrar">×</button></header>
-        <p class="subtle">Sube un ZIP con imágenes. El nombre de cada archivo debe ser el código o SKU del producto (ejemplo: <code>CON12102026_001.png</code>). Se agregarán automáticamente al producto que tenga ese código. Si el producto ya tiene 8 fotos, se omite. Los códigos repetidos o sin producto no se suben.</p>
+        <p class="subtle">Sube un ZIP organizado en carpetas nombradas con el código/SKU del producto (ejemplo: <code>CON12102026_001/foto1.png</code>). Cada imagen se asigna al producto usando el nombre de su carpeta; el nombre del archivo puede ser cualquiera. Puedes incluir varias fotos por carpeta. Si el producto ya tiene 8 fotos, se omite.</p>
         <div id="bulk-zip-notice" class="notice" role="status" aria-live="polite" hidden></div>
         <label class="upload-label" for="bulk-zip-file">Elegir ZIP <input id="bulk-zip-file" type="file" accept=".zip,application/zip,application/x-zip-compressed" /></label>
         <p id="bulk-zip-summary" class="subtle">Aún no has seleccionado un ZIP.</p>
@@ -280,10 +280,10 @@
       </section>
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-    <script src="assets/js/zip-images.js?v=20261110-zip-images" defer></script>
+    <script src="assets/js/zip-images.js?v=20261130-folder-sku" defer></script>
     <script src="assets/js/admin.js?v=20261129-sku-export" defer></script>
     <script src="assets/js/bulk-products.js?v=20261129-catalog-normalization" defer></script>
-    <script src="assets/js/bulk-zip-images.js?v=20261110-zip-codes" defer></script>
+    <script src="assets/js/bulk-zip-images.js?v=20261130-folder-sku" defer></script>
 
       <script src="assets/js/motion.js?v=20261126-soft" defer></script>
   </body>
