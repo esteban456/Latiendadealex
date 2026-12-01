@@ -521,7 +521,6 @@ async function adminProductCodes(db) {
       name: product.name || '',
       brand: product.brand || '',
       category: (product.categories || [])[0]?.name || product.category || '',
-      imageBackground: product.imageBackground || '',
       imageCount: images.length,
       codes: productMatchCodes(product),
     };
@@ -630,11 +629,7 @@ async function adminSave(db, body, refreshMeta = true) {
   const old = body.id ? await db.prepare('SELECT data FROM products WHERE id = ?').bind(body.id).first() : null;
   if (body.id && !old) return json({ error: 'No se encontró el producto.' }, 404);
   const previous = old ? JSON.parse(old.data) : {};
-  const allowedImageBackgrounds = ['phone-ice', 'phone-sky', 'phone-lilac'];
-  const requestedImageBackground = clean(body.imageBackground, 32);
-  const imageBackground = allowedImageBackgrounds.includes(requestedImageBackground)
-    ? requestedImageBackground
-    : (allowedImageBackgrounds.includes(previous.imageBackground) ? previous.imageBackground : 'phone-ice');
+  delete previous.imageBackground;
   const slug = clean(body.slug, 180) || normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 160);
   const requestedImages = Array.isArray(body.images) ? body.images : null;
   const images = requestedImages
@@ -660,7 +655,7 @@ async function adminSave(db, body, refreshMeta = true) {
     brand: clean(body.brand, 100), description: clean(body.description, 5000), price,
     cost: hasCost ? cost : (Number(previous.cost) || undefined),
     maxPrice: offerCredit ? creditPrice : price, compareAt: Number.isFinite(compareAtPrice) && compareAtPrice > price ? compareAtPrice : (Number(previous.compareAt) || price),
-    image, images, imageBackground, categories: categoryNames.map((item) => ({ name: item, icon: previous.categories?.find((cat) => cat.name === item)?.icon || categoryIcon })),
+    image, images, categories: categoryNames.map((item) => ({ name: item, icon: previous.categories?.find((cat) => cat.name === item)?.icon || categoryIcon })),
     variations: Array.isArray(body.variations) ? body.variations.map((item) => ({ name: clean(item.name, 100), option: clean(item.option, 180) })).filter((item) => item.name || item.option).slice(0, 2) : (previous.variations || []),
     variationPrice: Number(body.variationPrice) > 0 ? Number(body.variationPrice) : (previous.variationPrice || null),
     active, variants,
