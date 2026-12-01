@@ -669,7 +669,7 @@ async function adminSave(db, body, refreshMeta = true) {
 
 async function adminAddImages(db, body) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
-  const items = (Array.isArray(body.items) ? body.items : []).slice(0, 100);
+  const items = (Array.isArray(body.items) ? body.items : []).slice(0, 500);
   if (!items.length) return json({ error: 'No hay imágenes para asignar.' }, 400);
   const safeImageUrl = (value) => {
     const url = clean(value, 2000);
