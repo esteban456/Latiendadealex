@@ -300,7 +300,7 @@
         renderRow(row);
       }
 
-      if (!grouped.size throw new Error(failed ? 'No se pudo subir ninguna imagen.' : 'No hay imágenes para asignar.');
+      if (!grouped.size) throw new Error(failed ? 'No se pudo subir ninguna imagen.' : 'No hay imágenes para asignar.');
       setNotice('Asignando las imágenes a cada producto…');
       const saved = await request('/api/admin/products/images', {
         method: 'POST',
