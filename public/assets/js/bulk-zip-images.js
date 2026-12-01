@@ -8,7 +8,7 @@
   if (!modal) return;
 
   const MAX_IMAGES = 8;
-  const MAX_BATCH = 100;
+  const MAX_BATCH = 500;
   const state = {
     rows: [],
     busy: false,
@@ -82,17 +82,36 @@
       summary.textContent = `${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}.`;
     }
     $('#bulk-zip-preview-wrap').hidden = rows.length === 0;
-    $('#bulk-zip-preview').innerHTML = rows.map((row) => {
+    $('#bulk-zip-preview').innerHTML = rows.map((row, index) => {
       const product = row.product
         ? `<strong>${escapeHtml(row.product.name || row.product.id)}</strong><small>${escapeHtml(row.product.id || '')}</small>`
         : '—';
-      return `<tr>
-        <td><div style="display:flex;align-items:center;gap:8px"><img src="${escapeHtml(row.url)}" alt="" style="width:38px;height:38px;object-fit:contain;border:1px solid #e5e9ed;border-radius:6px;background:#fff" /><span>${escapeHtml(row.file.name)}</span></div></td>
+      return `<tr data-row-index="${index}">
+        <td><div style="display:flex;align-items:center;gap:8px"><img loading="lazy" decoding="async" src="${escapeHtml(row.url)}" alt="" style="width:38px;height:38px;object-fit:contain;border:1px solid #e5e9ed;border-radius:6px;background:#fff" /><span>${escapeHtml(row.file.name)}</span></div></td>
         <td><code>${escapeHtml(row.code || '—')}</code></td>
         <td>${product}</td>
         <td class="${statusClass(row.status)}">${escapeHtml(statusLabel(row))}${row.message ? `<small>${escapeHtml(row.message)}</small>` : ''}</td>
       </tr>`;
     }).join('');
+    updateButtons();
+  }
+
+  function renderRow(row) {
+    const index = state.rows.indexOf(row);
+    const element = $('#bulk-zip-preview')?.querySelector(`tr[data-row-index="${index}"]`);
+    const statusCell = element?.querySelector('td:last-child');
+    if (statusCell) {
+      statusCell.className = statusClass(row.status);
+      statusCell.innerHTML = `${escapeHtml(statusLabel(row))}${row.message ? `<small>${escapeHtml(row.message)}</small>` : ''}`;
+    }
+    const rows = state.rows;
+    const matched = rows.filter((item) => ['matched', 'uploading', 'uploaded', 'ready', 'saved'].includes(item.status)).length;
+    const saved = rows.filter((item) => item.status === 'saved').length;
+    const problems = rows.filter((item) => ['unmatched', 'ambiguous', 'full', 'error'].includes(item.status)).length;
+    const summary = $('#bulk-zip-summary');
+    if (summary && rows.length) {
+      summary.textContent = `${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}.`;
+    }
     updateButtons();
   }
 
@@ -264,7 +283,7 @@
           continue;
         }
         row.status = 'uploading';
-        render();
+        renderRow(row);
         try {
           const dataUrl = await composeImage(row.file);
           const uploaded = await uploadDataUrl(dataUrl, csrf);
@@ -278,10 +297,10 @@
           row.message = error.message || 'No se pudo subir.';
           failed += 1;
         }
-        render();
+        renderRow(row);
       }
 
-      if (!grouped.size) throw new Error(failed ? 'No se pudo subir ninguna imagen.' : 'No hay imágenes para asignar.');
+      if (!grouped.size throw new Error(failed ? 'No se pudo subir ninguna imagen.' : 'No hay imágenes para asignar.');
       setNotice('Asignando las imágenes a cada producto…');
       const saved = await request('/api/admin/products/images', {
         method: 'POST',
