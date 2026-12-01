@@ -223,7 +223,7 @@ function showEditor(product = null) {
   $('#field-stock').value = product?.stock ?? 0;
   $('#field-category').value = product?.categories?.[0]?.name || '';
   $('#field-description').value = product?.description || '';
-  productImages = [...new Set((product?.images?.length ? product.images : (product?.image ? [product.image] : [])).filter(Boolean))].slice(0, 8);
+  productImages = [...new Set((product?.images?.length ? product.images : (product?.image ? [product.image] : [])).filter(Boolean))].slice(0, 4);
   $('#field-image').value = productImages[0] || '';
   $('#image-preview').src = productImages[0] || '';
   $('#image-preview').hidden = !productImages[0];
@@ -545,7 +545,7 @@ const imageDropZone = $('.image-row');
 function renderProductImageGallery() {
   const gallery = $('#image-gallery');
   if (!gallery) return;
-  $('#image-gallery-count').textContent = `${productImages.length} de 8`;
+  $('#image-gallery-count').textContent = `${productImages.length} de 4`;
   $('#field-image').value = productImages[0] || '';
   $('#image-preview').src = productImages[0] || '';
   $('#image-preview').hidden = !productImages[0];
@@ -553,7 +553,7 @@ function renderProductImageGallery() {
 }
 function addProductImage(src) {
   if (!src || productImages.includes(src)) return;
-  if (productImages.length >= 8) return notice('La galería admite hasta 8 fotos.', 'error');
+  if (productImages.length >= 4) return notice('La galería admite hasta 4 fotos.', 'error');
   productImages.push(src);
   renderProductImageGallery();
   notice('Foto agregada a la galería. Guarda el producto para conservarla.', 'success');
@@ -599,7 +599,7 @@ async function expandImageSelection(files) {
 async function uploadImageSelection(files) {
   if (!files.length) return;
   const room = 8 - productImages.length;
-  if (room <= 0) return notice('La galería ya tiene 8 fotos. Quita alguna antes de subir más.', 'error');
+  if (room <= 0) return notice('La galería ya tiene 4 fotos. Quita alguna antes de subir más.', 'error');
   const selected = files.slice(0, room);
   const skipped = files.length - selected.length;
   const before = productImages.length;
