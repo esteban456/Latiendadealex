@@ -763,7 +763,7 @@ async function adminDeleteAllImages(env) {
   const listUrl = new URL('https://api.imagekit.io/v1/files');
   listUrl.searchParams.set('type', 'file');
   listUrl.searchParams.set('fileType', 'image');
-  listUrl.searchParams.set('path', folder);
+  listUrl.searchParams.set('path', `${folder}/`);
   listUrl.searchParams.set('limit', '100');
   listUrl.searchParams.set('skip', '0');
 
@@ -784,7 +784,7 @@ async function adminDeleteAllImages(env) {
     const deletedIds = new Set(result.successfullyDeletedFileIds || []);
     if (!deleteResponse.ok || (result.errors || []).length || deletedIds.size !== fileIds.length) {
       return json({
-        error: result.errors?.[0]?.error || result.message || `ImageKit solo pudo borrar ${deletedIds.size} de ${fileIds.length} imágenes de este lote. Vuelve a intentarlo para continuar.`,
+        error: `ImageKit reportó un lote parcial. ${result.errors?.[0]?.error || result.message || `Solo pudo borrar ${deletedIds.size} de ${fileIds.length} imágenes`}. Pulsa de nuevo el botón para continuar.`,
         deletedImages: deletedIds.size,
       }, 502);
     }
