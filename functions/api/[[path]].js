@@ -423,6 +423,15 @@ async function adminApi(request, url, env) {
       return json({ error: `Error al asignar imágenes: ${String(error?.message || error).slice(0, 240)}` }, 500);
     }
   }
+  if (request.method === 'DELETE' && url.pathname === '/api/admin/products/images/all') {
+    if (body.confirm !== 'DELETE_ALL_IMAGES') return json({ error: 'Confirmación inválida.' }, 400);
+    try {
+      return await adminDeleteAllImages(env);
+    } catch (error) {
+      console.error('adminDeleteAllImages error:', error);
+      return json({ error: `No se pudieron borrar las imágenes: ${String(error?.message || error).slice(0, 220)}` }, 500);
+    }
+  }
   if (request.method === 'POST' && url.pathname === '/api/admin/products') {
     try {
       return await adminSave(env.DB, body);
@@ -479,8 +488,16 @@ async function adminList(db, url, env) {
     if (stock === 'low' && (units <= 0 || units > 3)) return false;
     if (stock === 'out' && units > 0) return false;
     if (stock === 'no-image' && product.image) return false;
+    if (stock === 'recent-images') {
+      const hasImage = Boolean(product.image || (Array.isArray(product.images) && product.images.some(Boolean)));
+      const addedAt = Date.parse(product.imagesAddedAt || '');
+      const now = Date.now();
+      const cutoff = now - 7 * 24 * 60 * 60 * 1000;
+      if (!hasImage || !Number.isFinite(addedAt) || addedAt < cutoff || addedAt > now) return false;
+    }
     return true;
   });
+  if (stock === 'recent-images') products.sort((a, b) => Date.parse(b.imagesAddedAt) - Date.parse(a.imagesAddedAt));
   const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
   const meta = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
@@ -637,6 +654,9 @@ async function adminSave(db, body, refreshMeta = true) {
     : (clean(body.image, 2000) ? [clean(body.image, 2000)] : (previous.images?.length ? previous.images.slice(0, 4) : (previous.image ? [previous.image] : [])));
   const requestedPrimary = clean(body.image, 2000);
   const image = requestedPrimary && images.includes(requestedPrimary) ? requestedPrimary : (images[0] || '');
+  const previousImages = previous.images?.length ? previous.images.filter(Boolean) : (previous.image ? [previous.image] : []);
+  const hasNewImages = images.some((imageUrl) => !previousImages.includes(imageUrl));
+  const imagesAddedAt = images.length ? (hasNewImages ? new Date().toISOString() : (previous.imagesAddedAt || '')) : '';
   const cashVariant = previous.variants?.find((variant) => /contado/i.test(variant.label)) || previous.variants?.[0];
   const creditVariant = previous.variants?.find((variant) => /credito/i.test(variant.sku) || /cr.dito/i.test(variant.label));
   const cashSku = cashVariant?.sku || `admin-${crypto.randomUUID().slice(0, 12)}-contado`;
@@ -655,7 +675,7 @@ async function adminSave(db, body, refreshMeta = true) {
     brand: clean(body.brand, 100), description: clean(body.description, 5000), price,
     cost: hasCost ? cost : (Number(previous.cost) || undefined),
     maxPrice: offerCredit ? creditPrice : price, compareAt: Number.isFinite(compareAtPrice) && compareAtPrice > price ? compareAtPrice : (Number(previous.compareAt) || price),
-    image, images, categories: categoryNames.map((item) => ({ name: item, icon: previous.categories?.find((cat) => cat.name === item)?.icon || categoryIcon })),
+    image, images, imagesAddedAt, categories: categoryNames.map((item) => ({ name: item, icon: previous.categories?.find((cat) => cat.name === item)?.icon || categoryIcon })),
     variations: Array.isArray(body.variations) ? body.variations.map((item) => ({ name: clean(item.name, 100), option: clean(item.option, 180) })).filter((item) => item.name || item.option).slice(0, 2) : (previous.variations || []),
     variationPrice: Number(body.variationPrice) > 0 ? Number(body.variationPrice) : (previous.variationPrice || null),
     active, variants,
@@ -691,8 +711,10 @@ async function adminAddImages(db, body) {
       ? product.images.filter(Boolean)
       : (product.image ? [product.image] : []);
     const images = [...new Set([...current, ...additions])].slice(0, 4);
-    if (!images.length) { skipped.push({ id, reason: 'Sin espacio' }); continue; }
+    const newlyAdded = images.filter((imageUrl) => !current.includes(imageUrl));
+    if (!newlyAdded.length) { skipped.push({ id, reason: 'Sin espacio o las imágenes ya estaban asignadas' }); continue; }
     product.images = images;
+    product.imagesAddedAt = new Date().toISOString();
     if (!product.image || !images.includes(product.image)) product.image = images[0];
     updates.push({ id, data: JSON.stringify(product) });
     results.push({ id, images });
@@ -732,6 +754,59 @@ async function refreshCatalogMeta(db) {
   catalog.categories = [...categories.values()];
   catalog.counts = { ...(catalog.counts || {}), products: products.length, withDescription: products.filter((p) => p.description).length, withImage: products.filter((p) => p.image).length, available: products.filter((p) => p.available).length };
   await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").bind(JSON.stringify(catalog)).run();
+}
+
+async function adminDeleteAllImages(env) {
+  if (!env.DB) return json({ error: 'Falta vincular la base de datos del catálogo.' }, 503);
+  if (!env.IMAGEKIT_PRIVATE_KEY) return json({ error: 'Configura IMAGEKIT_PRIVATE_KEY en los secretos de Cloudflare.' }, 503);
+
+  const folder = `/${String(env.IMAGEKIT_FOLDER || '/Latiendadealex').replace(/^\\/+|\\/+$/g, '')}`;
+  const authorization = `Basic ${btoa(`${env.IMAGEKIT_PRIVATE_KEY}:`)}`;
+  const listUrl = new URL('https://api.imagekit.io/v1/files');
+  listUrl.searchParams.set('type', 'file');
+  listUrl.searchParams.set('fileType', 'image');
+  listUrl.searchParams.set('path', folder);
+  listUrl.searchParams.set('limit', '100');
+  listUrl.searchParams.set('skip', '0');
+
+  const listResponse = await fetch(listUrl, { headers: { Authorization: authorization } });
+  const assets = await listResponse.json().catch(() => []);
+  if (!listResponse.ok || !Array.isArray(assets)) {
+    return json({ error: assets?.message || 'ImageKit no permitió consultar la carpeta de imágenes.' }, 502);
+  }
+  const fileIds = [...new Set(assets.filter((asset) => asset?.type === 'file' && asset.fileType === 'image' && asset.fileId).map((asset) => asset.fileId))];
+
+  if (fileIds.length) {
+    const deleteResponse = await fetch('https://api.imagekit.io/v1/files/batch/deleteByFileIds', {
+      method: 'POST',
+      headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileIds }),
+    });
+    const result = await deleteResponse.json().catch(() => ({}));
+    const deletedIds = new Set(result.successfullyDeletedFileIds || []);
+    if (!deleteResponse.ok || (result.errors || []).length || deletedIds.size !== fileIds.length) {
+      return json({
+        error: result.errors?.[0]?.error || result.message || `ImageKit solo pudo borrar ${deletedIds.size} de ${fileIds.length} imágenes de este lote. Vuelve a intentarlo para continuar.`,
+        deletedImages: deletedIds.size,
+      }, 502);
+    }
+    return json({ ok: true, done: false, deletedImages: deletedIds.size });
+  }
+
+  const rows = (await env.DB.prepare('SELECT id, data FROM products').all()).results || [];
+  const updates = rows.map((row) => {
+    const product = JSON.parse(row.data);
+    product.image = '';
+    product.images = [];
+    delete product.imagesAddedAt;
+    return { id: row.id, data: JSON.stringify(product) };
+  });
+  for (let index = 0; index < updates.length; index += 100) {
+    await env.DB.batch(updates.slice(index, index + 100).map((item) =>
+      env.DB.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));
+  }
+  await refreshCatalogMeta(env.DB);
+  return json({ ok: true, done: true, deletedImages: 0, productsUpdated: updates.length });
 }
 
 async function uploadImage(env, body) {
