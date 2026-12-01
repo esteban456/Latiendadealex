@@ -252,21 +252,6 @@
             <div class="field span-2"><label><input id="field-credit-enabled" type="checkbox" checked /> Ofrecer pago a crédito</label><small class="subtle">Al activarlo, el cliente podrá escoger entre contado y crédito en la ficha del producto.</small></div>
             <div class="field"><label for="field-stock">Unidades disponibles</label><input id="field-stock" type="number" min="0" step="1" value="0" /></div>
             <div class="field span-2"><label for="field-category">Categoría *</label><input id="field-category" list="category-options" maxlength="100" required /><datalist id="category-options"></datalist></div>
-            <div class="field span-2" id="image-background-field" hidden>
-              <label for="field-image-background">Fondo para celulares Android</label>
-              <select id="field-image-background">
-                <option value="phone-ice">Plantilla · Celulares 1</option>
-                <option value="phone-sky">Plantilla · Celulares 2</option>
-                <option value="phone-lilac">Plantilla · Celulares 3</option>
-              </select>
-              <div class="background-samples" aria-label="Fondos disponibles">
-                <img src="/assets/img/plantilla/Fondo%20Para%20Celulares.jpg" alt="Fondo para celulares 1" />
-                <img src="/assets/img/plantilla/Fondo%20Para%20Celulares%202.jpg" alt="Fondo para celulares 2" />
-                <img src="/assets/img/plantilla/Fondo%20Para%20Celulares%203.jpg" alt="Fondo para celulares 3" />
-              </div>
-              <small class="subtle">Elige la plantilla antes de subir la imagen. En Android se añade Hub y el celular queda centrado. Para cambiar el fondo, vuelve a subir la foto original.</small>
-            </div>
-
             <div class="field span-2"><label for="field-description">Descripción</label><textarea id="field-description" maxlength="5000" placeholder="Características y detalles del producto"></textarea></div>
             <div class="field span-2">
               <label>Imagen del producto</label>
@@ -281,9 +266,9 @@
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261130-folder-sku" defer></script>
-    <script src="assets/js/admin.js?v=20261129-sku-export" defer></script>
+    <script src="assets/js/admin.js?v=20261130-no-phone-template" defer></script>
     <script src="assets/js/bulk-products.js?v=20261129-catalog-normalization" defer></script>
-    <script src="assets/js/bulk-zip-images.js?v=20261130-folder-sku" defer></script>
+    <script src="assets/js/bulk-zip-images.js?v=20261130-no-phone-template" defer></script>
 
       <script src="assets/js/motion.js?v=20261126-soft" defer></script>
   </body>
