@@ -26,6 +26,11 @@
     return String(path).split('/').pop().split('\\').pop();
   }
 
+  function parentFolder(path) {
+    const parts = String(path).replace(/\\/g, '/').split('/').filter(Boolean);
+    return parts.length > 1 ? parts[parts.length - 2] : '';
+  }
+
   function findEndOfCentralDirectory(view) {
     const min = Math.max(0, view.byteLength - 22 - 0xffff);
     for (let offset = view.byteLength - 22; offset >= min; offset -= 1) {
@@ -104,7 +109,10 @@
       else continue;
 
       totalBytes += data.byteLength;
-      images.push(new File([data], baseName(name), { type, lastModified: Date.now() }));
+      const image = new File([data], baseName(name), { type, lastModified: Date.now() });
+      image.folderCode = parentFolder(name);
+      image.archivePath = name;
+      images.push(image);
     }
 
     if (!images.length && encrypted) {
