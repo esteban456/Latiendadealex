@@ -491,9 +491,7 @@ async function adminList(db, url, env) {
     if (stock === 'recent-images') {
       const hasImage = Boolean(product.image || (Array.isArray(product.images) && product.images.some(Boolean)));
       const addedAt = Date.parse(product.imagesAddedAt || '');
-      const now = Date.now();
-      const cutoff = now - 7 * 24 * 60 * 60 * 1000;
-      if (!hasImage || !Number.isFinite(addedAt) || addedAt < cutoff || addedAt > now) return false;
+      if (!hasImage || !Number.isFinite(addedAt)) return false;
     }
     return true;
   });
