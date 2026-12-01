@@ -7,7 +7,7 @@
   const modal = $('#bulk-zip-modal');
   if (!modal) return;
 
-  const MAX_IMAGES = 8;
+  const MAX_IMAGES = 4;
   const MAX_BATCH = 500;
   const state = {
     rows: [],
