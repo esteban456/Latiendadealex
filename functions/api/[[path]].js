@@ -59,13 +59,13 @@ async function catalogResponse(db, url, env) {
     db.prepare('SELECT data FROM products').all(),
   ]);
   const catalog = meta?.data ? JSON.parse(meta.data) : { generatedAt: null, categories: [], counts: {} };
-  const products = (rows.results || []).map((row) => JSON.parse(row.data));
+  const products = (rows.results || []).map((row) => normalizeAvailability(JSON.parse(row.data)));
   const q = normalize(url.searchParams.get('q') || '');
   const category = normalize(url.searchParams.get('category') || '');
   const brand = url.searchParams.get('brand') || '';
   const min = Number(url.searchParams.get('minPrice')) || 0;
   const max = Number(url.searchParams.get('maxPrice')) || Infinity;
-  const stock = url.searchParams.get('stock') === '1';
+  const onlyAvailable = url.searchParams.get('stock') === '1';
   const shipping = url.searchParams.get('shipping') === '1';
   const offers = url.searchParams.get('offers') === '1';
   const sort = url.searchParams.get('sort') || 'relevancia';
@@ -79,7 +79,7 @@ async function catalogResponse(db, url, env) {
     return (!category || cats.some((cat) => cat === category || cat.startsWith(category)))
       && (!brand || product.brand === brand)
       && Number(product.price) >= min && Number(product.price) <= max
-      && (!stock || Boolean(product.available))
+      && (!onlyAvailable || Boolean(product.available))
       && (!shipping || Number(product.price) >= shippingFrom)
       && (!offers || Number(product.compareAt) > Number(product.price))
       && (!q || q.split(/\s+/).filter(Boolean).every((term) => haystack.includes(term)));
@@ -455,18 +455,16 @@ async function adminApi(request, url, env) {
 
 async function adminList(db, url, env) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
-  const allProducts = (await db.prepare('SELECT data FROM products').all()).results.map((row) => JSON.parse(row.data));
+  const allProducts = (await db.prepare('SELECT data FROM products').all()).results.map((row) => normalizeAvailability(JSON.parse(row.data)));
   let products = allProducts;
   const id = url.searchParams.get('id');
   const q = normalize(url.searchParams.get('q') || '');
   const category = url.searchParams.get('category') || '';
   const subcategory = url.searchParams.get('subcategory') || '';
-  const stock = url.searchParams.get('stock') || '';
+  const filter = url.searchParams.get('filter') || '';
   const summary = {
     total: products.length,
-    available: products.filter((product) => Number(product.stock || 0) > 0).length,
-    lowStock: products.filter((product) => Number(product.stock || 0) > 0 && Number(product.stock || 0) <= 3).length,
-    outOfStock: products.filter((product) => Number(product.stock || 0) <= 0).length,
+    available: products.filter((product) => product.active !== false).length,
     noImage: products.filter((product) => !product.image).length,
   };
   products = products.filter((product) => {
@@ -483,19 +481,15 @@ async function adminList(db, url, env) {
         || productName.includes(wantedSubcategory);
       if (!matchesSubcategory) return false;
     }
-    const units = Number(product.stock || 0);
-    if (stock === 'available' && units <= 0) return false;
-    if (stock === 'low' && (units <= 0 || units > 3)) return false;
-    if (stock === 'out' && units > 0) return false;
-    if (stock === 'no-image' && product.image) return false;
-    if (stock === 'recent-images') {
+    if (filter === 'no-image' && product.image) return false;
+    if (filter === 'recent-images') {
       const hasImage = Boolean(product.image || (Array.isArray(product.images) && product.images.some(Boolean)));
       const addedAt = Date.parse(product.imagesAddedAt || '');
       if (!hasImage || !Number.isFinite(addedAt)) return false;
     }
     return true;
   });
-  if (stock === 'recent-images') products.sort((a, b) => Date.parse(b.imagesAddedAt) - Date.parse(a.imagesAddedAt));
+  if (filter === 'recent-images') products.sort((a, b) => Date.parse(b.imagesAddedAt) - Date.parse(a.imagesAddedAt));
   const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
   const meta = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
@@ -637,7 +631,6 @@ async function adminSave(db, body, refreshMeta = true) {
   const compareAtPrice = priced ? price : (Number.isFinite(requestedPrice) && requestedPrice > price ? requestedPrice : Number(body.compareAt));
   const offerCredit = body.offerCredit !== false;
   const creditPrice = priced ? priced.credito : (offerCredit ? Number(body.creditPrice || price) : price);
-  const stock = Math.max(0, Math.floor(Number(body.stock) || 0));
   const active = !['false', '0', 'no', 'inactivo', 'inactive'].includes(String(body.active ?? true).toLowerCase());
   if (offerCredit && (!Number.isFinite(creditPrice) || creditPrice <= 0)) return json({ error: 'El precio a credito debe ser valido.' }, 400);
   if (!name || !category || !Number.isFinite(price) || price <= 0) return json({ error: 'Nombre, categoría y precio válido son obligatorios.' }, 400);
@@ -645,6 +638,7 @@ async function adminSave(db, body, refreshMeta = true) {
   if (body.id && !old) return json({ error: 'No se encontró el producto.' }, 404);
   const previous = old ? JSON.parse(old.data) : {};
   delete previous.imageBackground;
+  delete previous.stock;
   const slug = clean(body.slug, 180) || normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 160);
   const requestedImages = Array.isArray(body.images) ? body.images : null;
   const images = requestedImages
@@ -659,14 +653,14 @@ async function adminSave(db, body, refreshMeta = true) {
   const creditVariant = previous.variants?.find((variant) => /credito/i.test(variant.sku) || /cr.dito/i.test(variant.label));
   const cashSku = cashVariant?.sku || `admin-${crypto.randomUUID().slice(0, 12)}-contado`;
   const paymentVariants = [
-    { sku: cashSku, label: 'CONTADO', price, available: active && stock > 0 },
-    ...(offerCredit ? [{ sku: creditVariant?.sku || `${cashSku}-credito`, label: 'CR\u00c9DITO', price: creditPrice, available: stock > 0 }] : []),
+    { sku: cashSku, label: 'CONTADO', price, available: active },
+    ...(offerCredit ? [{ sku: creditVariant?.sku || `${cashSku}-credito`, label: 'CR\u00c9DITO', price: creditPrice, available: active }] : []),
   ];
   const categoryNames = String(body.categories || category).split(/[,;|]/).map((item) => clean(item, 100)).filter(Boolean);
   const categoryIcon = previous.categories?.find((item) => item.name === categoryNames[0])?.icon || '📦';
   const variants = previous.variants?.length
-    ? previous.variants.map((variant, index) => ({ ...variant, ...(index === 0 ? { price } : {}), available: stock > 0 }))
-    : [{ sku: `admin-${crypto.randomUUID().slice(0, 12)}`, label: 'Precio único', price, available: stock > 0 }];
+    ? previous.variants.map((variant, index) => ({ ...variant, ...(index === 0 ? { price } : {}), available: active }))
+    : [{ sku: `admin-${crypto.randomUUID().slice(0, 12)}`, label: 'Precio único', price, available: active }];
   const product = {
     ...previous, id: previous.id || `admin-${crypto.randomUUID()}`, slug, name,
     sku: clean(body.sku || body.reference, 120) || previous.sku || '',
@@ -677,7 +671,7 @@ async function adminSave(db, body, refreshMeta = true) {
     variations: Array.isArray(body.variations) ? body.variations.map((item) => ({ name: clean(item.name, 100), option: clean(item.option, 180) })).filter((item) => item.name || item.option).slice(0, 2) : (previous.variations || []),
     variationPrice: Number(body.variationPrice) > 0 ? Number(body.variationPrice) : (previous.variationPrice || null),
     active, variants,
-    available: active && stock > 0, stock, specs: previous.specs || {}, tags: previous.tags || [], source: previous.source || 'panel-admin',
+    available: active, specs: previous.specs || {}, tags: previous.tags || [], source: previous.source || 'panel-admin',
   };
   product.variants = paymentVariants;
   await db.prepare('INSERT INTO products (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(product.id, JSON.stringify(product)).run();
@@ -750,7 +744,7 @@ async function refreshCatalogMeta(db) {
   }
   catalog.generatedAt = new Date().toISOString();
   catalog.categories = [...categories.values()];
-  catalog.counts = { ...(catalog.counts || {}), products: products.length, withDescription: products.filter((p) => p.description).length, withImage: products.filter((p) => p.image).length, available: products.filter((p) => p.available).length };
+  catalog.counts = { ...(catalog.counts || {}), products: products.length, withDescription: products.filter((p) => p.description).length, withImage: products.filter((p) => p.image).length, available: products.filter((p) => p.active !== false).length };
   await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").bind(JSON.stringify(catalog)).run();
 }
 
@@ -832,7 +826,20 @@ async function uploadImage(env, body) {
   return json({ image: result.url });
 }
 
+function normalizeAvailability(product) {
+  const normalized = { ...product };
+  delete normalized.stock;
+  const active = !['false', '0', 'no', 'inactivo', 'inactive'].includes(String(product.active ?? true).toLowerCase());
+  normalized.active = active;
+  normalized.available = active;
+  normalized.variants = Array.isArray(product.variants) && product.variants.length
+    ? product.variants.map((variant) => ({ ...variant, available: active }))
+    : [{ sku: product.sku || '', label: 'Precio único', price: Number(product.price) || 0, available: active }];
+  return normalized;
+}
+
 function withImageKit(product, env) {
+  product = normalizeAvailability(product);
   const endpoint = String(env.IMAGEKIT_URL_ENDPOINT || 'https://ik.imagekit.io/eayqxn9lnz').replace(/\/+$/, '');
   if (!endpoint) return product;
   const folder = `/${String(env.IMAGEKIT_FOLDER || '/Latiendadealex').replace(/^\/+|\/+$/g, '')}`;
@@ -850,7 +857,7 @@ async function checkout(request, env) {
   const items = Array.isArray(raw.items) ? raw.items : [];
   if (!items.length) return json({ error: 'El carrito está vacío.' }, 400);
   const rows = await env.DB.prepare('SELECT data FROM products').all();
-  const byId = new Map(rows.results.map((row) => { const product = JSON.parse(row.data); return [product.id, product]; }));
+  const byId = new Map(rows.results.map((row) => { const product = normalizeAvailability(JSON.parse(row.data)); return [product.id, product]; }));
   const lines = [];
   for (const item of items.slice(0, 50)) {
     const product = byId.get(String(item.id || ''));
