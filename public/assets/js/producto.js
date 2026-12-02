@@ -314,10 +314,9 @@ function render(product) {
           ${
             product.available
               ? '✅ Disponible — sale en 24 horas habiles'
-              : '⏳ Sin stock por el momento — consultanos cuando llegue'
+              : '⏳ No disponible por el momento'
           }
         </p>
-        ${product.stock > 0 ? `<p class="product-stock">${Number(product.stock)} unidades disponibles</p>` : ''}
 
         ${
           paymentVariants.length > 1
