@@ -65,7 +65,7 @@ async function catalogResponse(db, url, env) {
   const brand = url.searchParams.get('brand') || '';
   const min = Number(url.searchParams.get('minPrice')) || 0;
   const max = Number(url.searchParams.get('maxPrice')) || Infinity;
-  const onlyAvailable = url.searchParams.get('stock') === '1';
+  const onlyAvailable = url.searchParams.get('available') === '1';
   const shipping = url.searchParams.get('shipping') === '1';
   const offers = url.searchParams.get('offers') === '1';
   const sort = url.searchParams.get('sort') || 'relevancia';
