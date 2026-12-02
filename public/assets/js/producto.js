@@ -339,7 +339,7 @@ function render(product) {
                 .map(
                   (v, i) => `
                 <button class="variant ${i === 0 ? 'active' : ''}" data-variant="${escapeHtml(v.sku)}" ${v.available ? '' : 'disabled'}>
-                  <span><b>${escapeHtml(v.label)}</b>${v.available ? '' : ' <span class="muted">(agotado)</span>'}</span>
+                  <span><b>${escapeHtml(v.label)}</b>${v.available ? '' : ' <span class="muted">(no disponible)</span>'}</span>
                   <b>${money(v.price)}</b>
                 </button>`,
                 )
