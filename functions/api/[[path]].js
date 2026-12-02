@@ -60,6 +60,7 @@ async function catalogResponse(db, url, env) {
   ]);
   const catalog = meta?.data ? JSON.parse(meta.data) : { generatedAt: null, categories: [], counts: {} };
   const products = (rows.results || []).map((row) => normalizeAvailability(JSON.parse(row.data)));
+  catalog.counts = { ...(catalog.counts || {}), available: products.filter((product) => product.active).length };
   const q = normalize(url.searchParams.get('q') || '');
   const category = normalize(url.searchParams.get('category') || '');
   const brand = url.searchParams.get('brand') || '';
