@@ -9,7 +9,7 @@
   productCard,
   bindAddButtons,
   toast,
-} from './core.js?v=20261102-image-background';
+} from './core.js?v=20261202-no-stock';
 
 const PAGE_SIZE = 48;
 let FREE_SHIPPING_FROM = 300000;
@@ -20,7 +20,7 @@ const state = {
   brand: '',
   maxPrice: Infinity,
   minPrice: 0,
-  onlyStock: false,
+  onlyAvailable: false,
   freeShipping: false,
   onlyOffers: false,
   sort: 'relevancia',
@@ -86,7 +86,7 @@ async function fetchCatalog() {
   if (state.brand) params.set('brand', state.brand);
   if (state.minPrice > 0) params.set('minPrice', state.minPrice);
   if (state.maxPrice < Infinity) params.set('maxPrice', state.maxPrice);
-  if (state.onlyStock) params.set('stock', '1');
+  if (state.onlyAvailable) params.set('available', '1');
   if (state.freeShipping) params.set('shipping', '1');
   if (state.onlyOffers) params.set('offers', '1');
   if (state.sort) params.set('sort', state.sort);
@@ -200,7 +200,7 @@ async function main() {
     if (state.brand) chips.push(['brand', state.brand]);
     if (state.maxPrice < maxCatalog) chips.push(['maxPrice', `Hasta ${money(state.maxPrice)}`]);
     if (state.minPrice > 0) chips.push(['minPrice', `Desde ${money(state.minPrice)}`]);
-    if (state.onlyStock) chips.push(['onlyStock', 'Solo disponibles']);
+    if (state.onlyAvailable) chips.push(['onlyAvailable', 'Solo disponibles']);
     if (state.freeShipping) chips.push(['freeShipping', 'Envío gratis']);
     if (state.onlyOffers) chips.push(['onlyOffers', 'Con descuento']);
 
@@ -210,7 +210,7 @@ async function main() {
 
     $('[data-crumb]').textContent = state.category || (state.q ? `Buscar: ${state.q}` : 'Catálogo');
     document.title = `${state.category || 'Catálogo'} | La Tienda de Alex`;
-    const hasFilters = Boolean(state.q || state.category || state.brand || state.minPrice > 0 || state.maxPrice < maxCatalog || state.onlyStock || state.freeShipping || state.onlyOffers);
+    const hasFilters = Boolean(state.q || state.category || state.brand || state.minPrice > 0 || state.maxPrice < maxCatalog || state.onlyAvailable || state.freeShipping || state.onlyOffers);
     $$('[data-deals-section], [data-best-section]').forEach((section) => { section.hidden = hasFilters; });
   }
 
@@ -325,7 +325,7 @@ async function main() {
   });
 
   // Options
-  $('#f-stock').addEventListener('change', (event) => update({ onlyStock: event.target.checked }));
+  $('#f-available').addEventListener('change', (event) => update({ onlyAvailable: event.target.checked }));
   $('#f-shipping').addEventListener('change', (event) => update({ freeShipping: event.target.checked }));
   $('#f-offers').addEventListener('change', (event) => update({ onlyOffers: event.target.checked }));
 
@@ -368,7 +368,7 @@ async function main() {
     state.brand = '';
     state.maxPrice = Number(priceInput.max);
     state.minPrice = 0;
-    state.onlyStock = false;
+    state.onlyAvailable = false;
     state.freeShipping = false;
     state.onlyOffers = false;
     state.sort = 'relevancia';
@@ -379,7 +379,7 @@ async function main() {
     $('#f-price-label').textContent = money(state.maxPrice);
     $('#f-price-min').value = '';
     $('#f-price-max').value = '';
-    $('#f-stock').checked = false;
+    $('#f-available').checked = false;
     $('#f-shipping').checked = false;
     $('#f-offers').checked = false;
     $('#f-sort').value = 'relevancia';
@@ -399,7 +399,7 @@ async function main() {
         $('#f-price-label').textContent = money(priceInput.max);
       },
       minPrice: () => ($('#f-price-min').value = ''),
-      onlyStock: () => ($('#f-stock').checked = false),
+      onlyAvailable: () => ($('#f-available').checked = false),
       freeShipping: () => ($('#f-shipping').checked = false),
       onlyOffers: () => ($('#f-offers').checked = false),
     };
@@ -410,7 +410,7 @@ async function main() {
           ? Number(priceInput.max)
           : key === 'minPrice'
             ? 0
-            : key === 'onlyStock' || key === 'freeShipping' || key === 'onlyOffers'
+            : key === 'onlyAvailable' || key === 'freeShipping' || key === 'onlyOffers'
               ? false
               : '',
     };
