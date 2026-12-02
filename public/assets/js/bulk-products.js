@@ -11,7 +11,6 @@
     cost: ['costo', 'cost', 'precio costo', 'precio_costo'],
     price: ['precio', 'price'],
     discountPrice: ['precio con descuento', 'precio descuento', 'precio con descuento opcional', 'discount price'],
-    stock: ['stock', 'cantidad', 'existencias', 'unidades', 'inventario'],
     category: ['categoria', 'categoría', 'categorias', 'categorías', 'category'],
     description: ['descripcion', 'descripción', 'descripcion max 500 characters', 'description', 'detalle'],
     variationName1: ['nombre variacion 1', 'nombre variación 1', 'nombre variacion 1 opcional'],
@@ -82,7 +81,6 @@
     const price = number(pick(record, aliases.price));
     const discountPrice = number(pick(record, aliases.discountPrice));
     const cost = costValue > 0 ? costValue : null;
-    const stock = Math.max(0, Math.floor(number(pick(record, aliases.stock))));
     const activeValue = String(pick(record, aliases.active) ?? '').trim().toLowerCase();
     const active = activeValue === '' || !['no', 'false', '0', 'inactivo', 'inactive'].includes(activeValue);
     const variations = [
@@ -93,7 +91,7 @@
     const credit = String(pick(record, aliases.credit)).toLowerCase();
     return {
       name, sku, brand,
-      cost, price, discountPrice, stock, active, category,
+      cost, price, discountPrice, active, category,
       description: String(pick(record, aliases.description) || '').trim().slice(0, 500),
       variations, variationPrice, image: images[0] || '', images,
       offerCredit: !['no', 'no ofrecer', 'false', '0'].includes(credit),
@@ -143,7 +141,6 @@
     preview.innerHTML = rows.map((item, index) => {
       const ok = item.name && item.category && (item.cost > 0 || item.price > 0 || item.discountPrice > 0);
       const reason = ok ? 'Lista' : (!item.name ? 'Falta nombre' : !item.category ? 'Falta categoría' : 'Precio inválido');
-      return `<tr><td>${index + 2}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.category)}</td><td>${item.cost ? item.cost.toLocaleString('es-CO') : '—'}</td><td>${item.stock}</td><td class="${ok ? '' : 'danger-text'}">${reason}</td></tr>`;
     }).join('');
     $('#bulk-products-preview-wrap').hidden = !rows.length;
     $('#bulk-products-submit').disabled = valid.length === 0;
