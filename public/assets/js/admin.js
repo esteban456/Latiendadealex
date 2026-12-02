@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const categoryOptions = ['Navidad'];
-const state = { csrf: '', offset: 0, limit: 50, total: 0, search: '', category: '', subcategory: '', stock: '', categories: [], subcategories: [], uploadingImage: false };
+const state = { csrf: '', offset: 0, limit: 50, total: 0, search: '', category: '', subcategory: '', filter: '', categories: [], subcategories: [], uploadingImage: false };
 const catalogSubcategories = {
   'Tu TV!': ['TELEVISORES', 'Decodificadores y ONN para tu TV!', 'Base Televisor', 'MONITORES'],
   Smartwatch: ['REDMI', 'XIAOMI', 'APPLE WATCH', 'HUAWEI', 'KALLEY', 'SMARTWATCH'],
@@ -137,7 +137,7 @@ async function openPanel() {
 }
 
 async function loadProducts() {
-  const params = new URLSearchParams({ offset: String(state.offset), limit: String(state.limit), q: state.search, category: state.category, subcategory: state.subcategory, stock: state.stock });
+  const params = new URLSearchParams({ offset: String(state.offset), limit: String(state.limit), q: state.search, category: state.category, subcategory: state.subcategory, filter: state.filter });
   const data = await request(`/api/admin/products?${params}`);
   state.total = data.total;
   state.categories = data.categories || [];
@@ -146,8 +146,6 @@ async function loadProducts() {
   const summary = data.summary || {};
   $('#stat-total').textContent = Number(summary.total ?? state.total).toLocaleString('es-CO');
   $('#stat-available').textContent = Number(summary.available || 0).toLocaleString('es-CO');
-  $('#stat-low').textContent = Number(summary.lowStock || 0).toLocaleString('es-CO');
-  $('#stat-out').textContent = Number(summary.outOfStock || 0).toLocaleString('es-CO');
   $('#stat-no-image').textContent = Number(summary.noImage || 0).toLocaleString('es-CO');
   $('#admin-total').textContent = data.total.toLocaleString('es-CO');
   $('#product-rows').innerHTML = data.products.map((product) => `
@@ -156,7 +154,6 @@ async function loadProducts() {
       <td><strong>${escapeHtml(product.name)}</strong><small>${escapeHtml(product.id)}</small></td>
       <td>${escapeHtml(product.categories?.[0]?.name || 'Sin categoría')}</td>
       <td>$${Number(product.price || 0).toLocaleString('es-CO')}</td>
-      <td>${Number(product.stock || 0).toLocaleString('es-CO')}</td>
       <td><div class="row-actions"><button class="small-button" data-edit="${escapeHtml(product.id)}">Editar</button><button class="small-button danger-text" data-delete="${escapeHtml(product.id)}" data-name="${escapeHtml(product.name)}">Eliminar</button></div></td>
     </tr>`).join('');
   $('#page-label').textContent = state.total ? `${state.offset + 1}–${Math.min(state.offset + data.products.length, state.total)} de ${state.total}` : '0 productos';
@@ -220,7 +217,6 @@ function showEditor(product = null) {
   $('#field-credit-enabled').checked = product ? Boolean(credito) : true;
   $('#field-credit-price').disabled = !$('#field-credit-enabled').checked;
   applyCost();
-  $('#field-stock').value = product?.stock ?? 0;
   $('#field-category').value = product?.categories?.[0]?.name || '';
   $('#field-description').value = product?.description || '';
   productImages = [...new Set((product?.images?.length ? product.images : (product?.image ? [product.image] : [])).filter(Boolean))].slice(0, 4);
@@ -358,8 +354,8 @@ $('#category-filter').addEventListener('change', () => {
   loadProducts().catch((error) => notice(error.message, 'error'));
 });
 
-$('#stock-filter').addEventListener('change', () => {
-  state.stock = $('#stock-filter').value;
+$('#product-filter').addEventListener('change', () => {
+  state.filter = $('#product-filter').value;
   state.offset = 0;
   loadProducts().catch((error) => notice(error.message, 'error'));
 });
@@ -368,12 +364,12 @@ $('#reset-filters').addEventListener('click', () => {
   state.search = '';
   state.category = '';
   state.subcategory = '';
-  state.stock = '';
+  state.filter = '';
   state.offset = 0;
   $('#product-search').value = '';
   $('#category-filter').value = '';
   $('#subcategory-filter').value = '';
-  $('#stock-filter').value = '';
+  $('#product-filter').value = '';
   loadProducts().catch((error) => notice(error.message, 'error'));
 });
 
@@ -387,7 +383,7 @@ async function collectProducts(filtered = true) {
     if (filtered) {
       params.set('q', state.search);
       params.set('category', state.category);
-      params.set('stock', state.stock);
+      params.set('filter', state.filter);
     }
     const data = await request(`/api/admin/products?${params}`);
     total = data.total;
@@ -423,9 +419,9 @@ async function exportProducts(format) {
     const { products, categories } = await collectProducts(format === 'csv');
     const stamp = new Date().toISOString().slice(0, 10);
     if (format === 'csv') {
-      const columns = ['id', 'sku', 'name', 'brand', 'category', 'price', 'stock', 'image', 'description'];
+      const columns = ['id', 'sku', 'name', 'brand', 'category', 'price', 'image', 'description'];
       const rows = products.map((product) => [
-        product.id, product.sku || '', product.name, product.brand, product.categories?.[0]?.name || '', product.price, product.stock, product.image,
+        product.id, product.sku || '', product.name, product.brand, product.categories?.[0]?.name || '', product.price, product.image,
         String(product.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
       ]);
       const content = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
@@ -668,7 +664,7 @@ productForm.addEventListener('submit', async (event) => {
     cost, price: Number($('#field-price').value),
     offerCredit: $('#field-credit-enabled').checked,
     creditPrice: $('#field-credit-enabled').checked ? Number($('#field-credit-price').value || $('#field-price').value) : null,
-    stock: Number($('#field-stock').value), category,
+    category,
     description: $('#field-description').value, image: productImages[0] || '', images: productImages, csrf: state.csrf,
   };
   const saveController = new AbortController();
