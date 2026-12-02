@@ -632,12 +632,12 @@ async function adminSave(db, body, refreshMeta = true) {
   const compareAtPrice = priced ? price : (Number.isFinite(requestedPrice) && requestedPrice > price ? requestedPrice : Number(body.compareAt));
   const offerCredit = body.offerCredit !== false;
   const creditPrice = priced ? priced.credito : (offerCredit ? Number(body.creditPrice || price) : price);
-  const active = !['false', '0', 'no', 'inactivo', 'inactive'].includes(String(body.active ?? true).toLowerCase());
   if (offerCredit && (!Number.isFinite(creditPrice) || creditPrice <= 0)) return json({ error: 'El precio a credito debe ser valido.' }, 400);
   if (!name || !category || !Number.isFinite(price) || price <= 0) return json({ error: 'Nombre, categoría y precio válido son obligatorios.' }, 400);
   const old = body.id ? await db.prepare('SELECT data FROM products WHERE id = ?').bind(body.id).first() : null;
   if (body.id && !old) return json({ error: 'No se encontró el producto.' }, 404);
   const previous = old ? JSON.parse(old.data) : {};
+  const active = !['false', '0', 'no', 'inactivo', 'inactive'].includes(String(body.active ?? previous.active ?? true).toLowerCase());
   delete previous.imageBackground;
   delete previous.stock;
   const slug = clean(body.slug, 180) || normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 160);
