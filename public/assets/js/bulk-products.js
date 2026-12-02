@@ -141,6 +141,7 @@
     preview.innerHTML = rows.map((item, index) => {
       const ok = item.name && item.category && (item.cost > 0 || item.price > 0 || item.discountPrice > 0);
       const reason = ok ? 'Lista' : (!item.name ? 'Falta nombre' : !item.category ? 'Falta categoría' : 'Precio inválido');
+      return `<tr><td>${index + 2}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.category)}</td><td>${item.cost ? item.cost.toLocaleString('es-CO') : '—'}</td><td class="${ok ? '' : 'danger-text'}">${reason}</td></tr>`;
     }).join('');
     $('#bulk-products-preview-wrap').hidden = !rows.length;
     $('#bulk-products-submit').disabled = valid.length === 0;
