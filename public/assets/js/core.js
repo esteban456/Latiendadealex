@@ -125,15 +125,6 @@ function getDeliveryDate() {
   return date.toLocaleDateString('es-CO', options);
 }
 
-function getStockWarning(product) {
-  if (!product.available) return '';
-  const stock = product.stock || 0;
-  if (stock > 0 && stock <= 5) {
-    return `<div class="card-stock-warning">¡Solo quedan ${stock}!</div>`;
-  }
-  return '';
-}
-
 // El fondo se quita al subir o editar la foto desde el admin (queda montada
 // sobre la plantilla), asi que aqui solo se optimiza a WebP.
 const IMAGEKIT_TR = 'f-webp';
@@ -191,11 +182,10 @@ export function productCard(product) {
   const installments = Math.min(12, Math.max(3, Math.floor(product.price / 100000) * 3));
   const installmentPrice = Math.round(product.price / installments);
   const deliveryDate = getDeliveryDate();
-  const stockWarning = getStockWarning(product);
   const description = plainText(product.description);
 
   let badges = '';
-  if (off) badges += '<span class="tag tag-out">Agotado</span>';
+  if (off) badges += '<span class="tag tag-out">No disponible</span>';
   if (isBestSeller && !off) badges += '<span class="badge badge-best">Más vendido</span>';
   if (hasOffer && !off) badges += '<span class="badge badge-offer">Oferta</span>';
   if (hasFreeShipping && !off) badges += '<span class="badge badge-shipping">Envío gratis</span>';
@@ -228,14 +218,13 @@ export function productCard(product) {
             </div>
             ${hasFreeShipping ? '<div class="card-shipping">🚚 Envío gratis</div>' : ''}
             <div class="card-delivery">📅 Recíbelo el ${deliveryDate}</div>
-            ${stockWarning}
           </div>
           <div class="card-buy-actions">
             <label class="card-quantity" aria-label="Cantidad">
               <span>Cant.</span><input type="number" min="1" max="99" value="1" data-card-qty="${escapeHtml(product.slug)}" ${off ? 'disabled' : ''} />
             </label>
             <button class="btn btn-sm" data-add-to-cart="${escapeHtml(product.slug)}" ${off ? 'disabled' : ''}>
-              ${off ? 'Sin stock' : 'Agregar al carrito'}
+              ${off ? 'No disponible' : 'Agregar al carrito'}
             </button>
           </div>
         </div>
