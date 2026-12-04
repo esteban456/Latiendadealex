@@ -226,7 +226,7 @@
     <div id="bulk-zip-modal" class="modal" hidden>
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="bulk-zip-title">
         <header class="modal-heading"><h2 id="bulk-zip-title">Importar imágenes por código</h2><button id="bulk-zip-close" class="close" type="button" aria-label="Cerrar">×</button></header>
-        <p class="subtle">Sube un ZIP organizado en carpetas nombradas con el código/SKU del producto (ejemplo: <code>CON12102026_001/foto1.png</code>). Cada imagen se asigna al producto usando el nombre de su carpeta; el nombre del archivo puede ser cualquiera. Puedes incluir varias fotos por carpeta. Si el producto ya tiene 4 fotos, se omite. Puedes importar hasta 500 imágenes por ZIP (120 MB descomprimidos en total; 15 MB por imagen). Se procesan una a una para reducir la carga en el equipo.</p>
+        <p class="subtle">Sube un ZIP organizado en carpetas nombradas con el código/SKU del producto (ejemplo: <code>CON12102026_001/foto1.png</code>). Cada imagen se asigna al producto usando el nombre de su carpeta; el nombre del archivo puede ser cualquiera. Puedes incluir varias fotos por carpeta. Si el producto ya tiene 4 fotos, se omite. Puedes importar hasta 500 imágenes por ZIP (120 MB descomprimidos en total; 15 MB por imagen). Se procesan una a una para reducir la carga en el equipo. Al asignarlas, se superpone automáticamente la plantilla de la tienda.</p>
         <div id="bulk-zip-notice" class="notice" role="status" aria-live="polite" hidden></div>
         <label class="upload-label" for="bulk-zip-file">Elegir ZIP <input id="bulk-zip-file" type="file" accept=".zip,application/zip,application/x-zip-compressed" /></label>
         <p id="bulk-zip-summary" class="subtle">Aún no has seleccionado un ZIP.</p>
@@ -253,7 +253,7 @@
             <div class="field span-2">
               <label>Imagen del producto</label>
               <div class="image-gallery-panel"><div class="image-gallery-heading"><strong>Fotos del producto</strong><span id="image-gallery-count" class="subtle">0 de 4</span></div><div id="image-gallery" class="image-gallery"></div></div>
-              <div class="image-row"><img id="image-preview" class="image-preview" alt="Foto principal del producto" hidden /><label class="upload-label">Subir imágenes o ZIP<input id="image-file" type="file" accept="image/jpeg,image/png,image/webp,.zip,application/zip,application/x-zip-compressed" multiple /></label><span class="subtle image-upload-copy">Selecciona varias fotos, un ZIP con imágenes, arrástralas aquí o pégalas con Ctrl+V. Puedes quitar fotos o elegir la principal. Hasta 4 imágenes.</span></div>
+              <div class="image-row"><img id="image-preview" class="image-preview" alt="Foto principal del producto" hidden /><label class="upload-label">Subir imágenes o ZIP<input id="image-file" type="file" accept="image/jpeg,image/png,image/webp,.zip,application/zip,application/x-zip-compressed" multiple /></label><span class="subtle image-upload-copy">Selecciona varias fotos, un ZIP con imágenes, arrástralas aquí o pégalas con Ctrl+V. Puedes quitar fotos o elegir la principal. Hasta 4 imágenes. La plantilla de la tienda se agrega automáticamente.</span></div>
               <input id="field-image" type="hidden" />
             </div>
           </div>
