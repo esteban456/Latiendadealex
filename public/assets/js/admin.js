@@ -520,14 +520,14 @@ async function uploadProductImage(file) {
     if (!context) throw new Error('No se pudo preparar la imagen en este navegador.');
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    const maxWidth = canvas.width * 0.84;
-    const maxHeight = canvas.height * 0.47;
+    const maxWidth = canvas.width * 0.94;
+    const maxHeight = canvas.height * 0.94;
     const scale = Math.min(maxWidth / productBitmap.width, maxHeight / productBitmap.height);
     const width = productBitmap.width * scale;
     const height = productBitmap.height * scale;
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = 'high';
-    context.drawImage(productBitmap, (canvas.width - width) / 2, canvas.height * 0.47 - height / 2, width, height);
+    context.drawImage(productBitmap, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
     context.drawImage(overlay, 0, 0, canvas.width, canvas.height);
     productBitmap.close();
     const dataUrl = canvas.toDataURL('image/webp', 0.82);
