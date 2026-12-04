@@ -418,7 +418,7 @@ async function adminApi(request, url, env) {
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/products/images') {
     try {
-      return await adminAddImages(env.DB, body);
+      return await adminAddImages(env, body);
     } catch (error) {
       console.error('adminAddImages error:', error);
       return json({ error: `Error al asignar imágenes: ${String(error?.message || error).slice(0, 240)}` }, 500);
@@ -680,7 +680,8 @@ async function adminSave(db, body, refreshMeta = true) {
   return json({ ok: true, product });
 }
 
-async function adminAddImages(db, body) {
+async function adminAddImages(env, body) {
+  const db = env.DB;
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const items = (Array.isArray(body.items) ? body.items : []).slice(0, 500);
   if (!items.length) return json({ error: 'No hay imágenes para asignar.' }, 400);
@@ -692,23 +693,26 @@ async function adminAddImages(db, body) {
   const products = new Map(rows.map((row) => [row.id, JSON.parse(row.data)]));
   const updates = [];
   const results = [];
+  const obsoleteImageUrls = new Set();
   const skipped = [];
   for (const item of items) {
     const id = clean(item.id, 120);
     if (!id) continue;
     const product = products.get(id);
     if (!product) { skipped.push({ id, reason: 'No encontrado' }); continue; }
-    const additions = (Array.isArray(item.images) ? item.images : []).map(safeImageUrl).filter(Boolean);
+    const additions = [...new Set((Array.isArray(item.images) ? item.images : []).map(safeImageUrl).filter(Boolean))].slice(0, 4);
     if (!additions.length) { skipped.push({ id, reason: 'Sin imágenes válidas' }); continue; }
-    const current = Array.isArray(product.images) && product.images.length
-      ? product.images.filter(Boolean)
-      : (product.image ? [product.image] : []);
-    const images = [...new Set([...current, ...additions])].slice(0, 4);
-    const newlyAdded = images.filter((imageUrl) => !current.includes(imageUrl));
-    if (!newlyAdded.length) { skipped.push({ id, reason: 'Sin espacio o las imágenes ya estaban asignadas' }); continue; }
+    const previous = [...new Set([
+      ...(Array.isArray(product.images) ? product.images : []),
+      product.image,
+    ].filter(Boolean))];
+    const images = additions;
+    for (const oldUrl of previous) {
+      if (!images.includes(oldUrl)) obsoleteImageUrls.add(oldUrl);
+    }
     product.images = images;
+    product.image = images[0];
     product.imagesAddedAt = new Date().toISOString();
-    if (!product.image || !images.includes(product.image)) product.image = images[0];
     updates.push({ id, data: JSON.stringify(product) });
     results.push({ id, images });
   }
@@ -718,35 +722,84 @@ async function adminAddImages(db, body) {
       db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));
   }
   await refreshCatalogMeta(db);
-  return json({ ok: true, updated: results.length, results, skipped });
+
+  // Se actualiza primero el catálogo. Solo entonces se borran archivos antiguos
+  // que pertenezcan a la carpeta ImageKit configurada para esta tienda.
+  const cleanup = await deleteReplacedImageKitFiles(env, [...obsoleteImageUrls]);
+  return json({ ok: true, updated: results.length, results, skipped, cleanup });
 }
 
-async function adminDelete(db, id) {
-  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
-  if (!id) return json({ error: 'Falta el ID del producto.' }, 400);
-  const result = await db.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
-  if (!result.meta.changes) return json({ error: 'No se encontró el producto.' }, 404);
-  await refreshCatalogMeta(db);
-  return json({ ok: true });
-}
+async function deleteReplacedImageKitFiles(env, imageUrls) {
+  const endpoint = String(env.IMAGEKIT_URL_ENDPOINT || 'https://ik.imagekit.io/eayqxn9lnz').replace(/\/+$/, '');
+  const folder = `/${String(env.IMAGEKIT_FOLDER || '/Latiendadealex').replace(/^\/+|\/+$/g, '')}`;
+  const endpointUrl = new URL(endpoint);
+  const folderPrefix = `${endpointUrl.pathname.replace(/\/+$/, '')}${folder}/`;
+  const targetNames = new Set();
 
-async function refreshCatalogMeta(db) {
-  const [metaRow, productRows] = await Promise.all([
-    db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first(), db.prepare('SELECT data FROM products').all(),
-  ]);
-  const catalog = metaRow?.data ? JSON.parse(metaRow.data) : {};
-  const products = productRows.results.map((row) => JSON.parse(row.data));
-  const categories = new Map();
-  for (const product of products) for (const cat of product.categories || []) {
-    if (!cat.name) continue;
-    const entry = categories.get(cat.name) || { name: cat.name, icon: cat.icon || '📦', products: 0 };
-    entry.products++;
-    categories.set(cat.name, entry);
+  for (const value of imageUrls) {
+    try {
+      const url = new URL(value);
+      const path = decodeURIComponent(url.pathname);
+      if (url.origin !== endpointUrl.origin || !path.startsWith(folderPrefix)) continue;
+      const name = path.slice(folderPrefix.length);
+      if (name && !name.includes('/')) targetNames.add(name);
+    } catch { /* enlaces externos o inválidos: no se borran */ }
   }
-  catalog.generatedAt = new Date().toISOString();
-  catalog.categories = [...categories.values()];
-  catalog.counts = { ...(catalog.counts || {}), products: products.length, withDescription: products.filter((p) => p.description).length, withImage: products.filter((p) => p.image).length, available: products.filter((p) => p.active !== false).length };
-  await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").bind(JSON.stringify(catalog)).run();
+  if (!targetNames.size) return { deleted: 0, failed: 0 };
+  if (!env.IMAGEKIT_PRIVATE_KEY) {
+    return { deleted: 0, failed: targetNames.size, warning: 'Falta IMAGEKIT_PRIVATE_KEY; las fotos antiguas siguen en ImageKit.' };
+  }
+
+  const authorization = `Basic ${btoa(`${env.IMAGEKIT_PRIVATE_KEY}:`)}`;
+  const fileIds = new Set();
+  const pageSize = 1000;
+  let skip = 0;
+  try {
+    while (skip < 50000 && fileIds.size < targetNames.size) {
+      const listUrl = new URL('https://api.imagekit.io/v1/files');
+      listUrl.searchParams.set('type', 'file');
+      listUrl.searchParams.set('fileType', 'image');
+      listUrl.searchParams.set('path', `${folder}/`);
+      listUrl.searchParams.set('limit', String(pageSize));
+      listUrl.searchParams.set('skip', String(skip));
+      const response = await fetch(listUrl, { headers: { Authorization: authorization } });
+      const assets = await response.json().catch(() => []);
+      if (!response.ok || !Array.isArray(assets)) {
+        return { deleted: 0, failed: targetNames.size, warning: assets?.message || 'ImageKit no permitió consultar las fotos anteriores.' };
+      }
+      for (const asset of assets) {
+        if (asset?.fileId && targetNames.has(asset.name)) fileIds.add(asset.fileId);
+      }
+      if (assets.length < pageSize) break;
+      skip += assets.length;
+    }
+
+    const ids = [...fileIds];
+    let deleted = 0;
+    for (let index = 0; index < ids.length; index += 100) {
+      const batchIds = ids.slice(index, index + 100);
+      const response = await fetch('https://api.imagekit.io/v1/files/batch/deleteByFileIds', {
+        method: 'POST',
+        headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileIds: batchIds }),
+      });
+      const result = await response.json().catch(() => ({}));
+      const removed = new Set(result.successfullyDeletedFileIds || []);
+      deleted += removed.size;
+    }
+    const failed = Math.max(0, targetNames.size - deleted);
+    return {
+      deleted,
+      failed,
+      ...(failed ? { warning: 'Algunas fotos anteriores no se pudieron borrar de ImageKit.' } : {}),
+    };
+  } catch (error) {
+    return {
+      deleted: 0,
+      failed: targetNames.size,
+      warning: String(error?.message || 'No se pudo contactar ImageKit.'),
+    };
+  }
 }
 
 async function adminDeleteAllImages(env) {
