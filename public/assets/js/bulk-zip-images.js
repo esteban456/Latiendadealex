@@ -187,8 +187,9 @@
           row.message = `${matches.length} productos usan este código`;
         } else {
           row.product = matches[0];
-          row.status = Number(row.product.imageCount || 0) >= MAX_IMAGES ? 'full' : 'matched';
-          if (row.status === 'full') row.message = `Ya tiene ${MAX_IMAGES} imágenes`;
+          row.status = 'matched';
+          const previousImageCount = Number(row.product.imageCount || 0);
+          if (previousImageCount > 0) row.message = `Al importar reemplaza ${previousImageCount} foto(s)`;
         }
         return row;
       });
@@ -197,9 +198,9 @@
       for (const row of rows) {
         if (row.status !== 'matched') continue;
         const usadosProducto = usados.get(row.product.id) || 0;
-        if (Number(row.product.imageCount || 0) + usadosProducto >= MAX_IMAGES) {
+        if (usadosProducto >= MAX_IMAGES) {
           row.status = 'full';
-          row.message = `Ya tiene ${MAX_IMAGES} imágenes`;
+          row.message = `El ZIP incluye más de ${MAX_IMAGES} fotos para este producto`;
         } else {
           usados.set(row.product.id, usadosProducto + 1);
         }
@@ -352,10 +353,16 @@
           row.message = 'Subida; falta asignar';
         }
       }
+      const cleanup = saved.cleanup || {};
+      const cleanupSummary = cleanup.deleted
+        ? ` Se borraron ${cleanup.deleted} fotos anteriores de ImageKit.`
+        : '';
       if (failed) {
-        setNotice(`Se asignaron ${assigned} imágenes. ${failed} no se pudieron subir; revisa la tabla.`, 'error');
+        setNotice(`Se asignaron ${assigned} imágenes. ${failed} no se pudieron subir; revisa la tabla.${cleanupSummary}`, 'error');
+      } else if (cleanup.failed) {
+        setNotice(`Listo: ${assigned} imágenes asignadas.${cleanupSummary} Algunas fotos antiguas no se pudieron borrar de ImageKit: ${cleanup.warning || 'inténtalo de nuevo más tarde.'}`, 'error');
       } else {
-        setNotice(`Listo: ${assigned} imágenes asignadas. Recarga el panel para ver las miniaturas actualizadas.`, 'success');
+        setNotice(`Listo: ${assigned} imágenes asignadas.${cleanupSummary} Recarga el panel para ver las miniaturas actualizadas.`, 'success');
       }
     } catch (error) {
       for (const row of rows) {
