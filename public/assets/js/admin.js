@@ -484,6 +484,19 @@ window.setInterval(() => {
 $('#page-prev').addEventListener('click', () => { state.offset = Math.max(0, state.offset - state.limit); loadProducts().catch((error) => notice(error.message, 'error')); });
 $('#page-next').addEventListener('click', () => { state.offset += state.limit; loadProducts().catch((error) => notice(error.message, 'error')); });
 
+let productOverlayPromise;
+async function loadProductOverlay() {
+  if (!productOverlayPromise) {
+    productOverlayPromise = fetch('/assets/img/plantilla-producto.png', { cache: 'force-cache' })
+      .then((response) => {
+        if (!response.ok) throw new Error('No se pudo cargar la plantilla del producto.');
+        return response.blob();
+      })
+      .then((blob) => createImageBitmap(blob));
+  }
+  return productOverlayPromise;
+}
+
 async function uploadProductImage(file) {
   if (!file) return;
   if (!file.type.startsWith('image/')) return notice('Selecciona una imagen JPG, PNG o WebP.', 'error');
@@ -496,13 +509,26 @@ async function uploadProductImage(file) {
   saveButton.textContent = 'Subiendo imagen…';
   try {
     notice('Preparando imagen…');
-    const productBitmap = await createImageBitmap(file, { resizeWidth: 1400, resizeQuality: 'high' });
+    const [productBitmap, overlay] = await Promise.all([
+      createImageBitmap(file, { resizeWidth: 1400, resizeQuality: 'high' }),
+      loadProductOverlay(),
+    ]);
     const canvas = document.createElement('canvas');
-    canvas.width = productBitmap.width;
-    canvas.height = productBitmap.height;
+    canvas.width = overlay.width;
+    canvas.height = overlay.height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('No se pudo preparar la imagen en este navegador.');
-    context.drawImage(productBitmap, 0, 0);
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const maxWidth = canvas.width * 0.84;
+    const maxHeight = canvas.height * 0.47;
+    const scale = Math.min(maxWidth / productBitmap.width, maxHeight / productBitmap.height);
+    const width = productBitmap.width * scale;
+    const height = productBitmap.height * scale;
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(productBitmap, (canvas.width - width) / 2, canvas.height * 0.47 - height / 2, width, height);
+    context.drawImage(overlay, 0, 0, canvas.width, canvas.height);
     productBitmap.close();
     const dataUrl = canvas.toDataURL('image/webp', 0.82);
     if (dataUrl.length > 5_300_000) throw new Error('La imagen sigue siendo muy pesada. Prueba con otra más pequeña.');
