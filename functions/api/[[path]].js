@@ -95,6 +95,41 @@ async function catalogResponse(db, url, env) {
   return json({ ...catalog, products: filtered.slice(offset, offset + limit).map((product) => withImageKit(product, env)), pagination: { total, offset, limit, hasMore: offset + limit < total } });
 }
 
+async function refreshCatalogMeta(db) {
+  if (!db) return;
+  const [metaRow, productRows] = await Promise.all([
+    db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first(),
+    db.prepare('SELECT data FROM products').all(),
+  ]);
+  let catalog = {};
+  try { catalog = metaRow?.data ? JSON.parse(metaRow.data) : {}; } catch { catalog = {}; }
+
+  const products = (productRows.results || []).map((row) => normalizeAvailability(JSON.parse(row.data)));
+  const categories = new Map();
+  for (const category of Array.isArray(catalog.categories) ? catalog.categories : []) {
+    if (category?.name) categories.set(normalize(category.name), category);
+  }
+  for (const product of products) {
+    for (const category of Array.isArray(product.categories) ? product.categories : []) {
+      if (category?.name && !categories.has(normalize(category.name))) {
+        categories.set(normalize(category.name), category);
+      }
+    }
+  }
+
+  catalog.generatedAt = new Date().toISOString();
+  catalog.categories = [...categories.values()];
+  catalog.counts = {
+    ...(catalog.counts || {}),
+    total: products.length,
+    withDescription: products.filter((product) => Boolean(product.description)).length,
+    withImage: products.filter((product) => Boolean(product.image)).length,
+    available: products.filter((product) => product.active !== false).length,
+  };
+  await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data")
+    .bind(JSON.stringify(catalog)).run();
+}
+
 async function ensureAdminSchema(env) {
   if (adminSchemaReady || !env.DB) return;
   try { await env.DB.prepare('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0').run(); } catch { /* ya existe */ }
