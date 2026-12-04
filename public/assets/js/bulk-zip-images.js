@@ -314,6 +314,7 @@
         renderRow(row);
         try {
           const dataUrl = await composeImage(row.file);
+          if (row.url.startsWith('blob:')) URL.revokeObjectURL(row.url);
           row.url = dataUrl;
           renderRow(row);
           const uploaded = await uploadDataUrl(dataUrl, csrf);
