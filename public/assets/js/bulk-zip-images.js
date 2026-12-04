@@ -251,14 +251,14 @@
     if (!context) throw new Error('No se pudo preparar la imagen en este navegador.');
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    const maxWidth = canvas.width * 0.84;
-    const maxHeight = canvas.height * 0.47;
+    const maxWidth = canvas.width * 0.94;
+    const maxHeight = canvas.height * 0.94;
     const scale = Math.min(maxWidth / bitmap.width, maxHeight / bitmap.height);
     const width = bitmap.width * scale;
     const height = bitmap.height * scale;
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = 'high';
-    context.drawImage(bitmap, (canvas.width - width) / 2, canvas.height * 0.47 - height / 2, width, height);
+    context.drawImage(bitmap, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
     context.drawImage(overlay, 0, 0, canvas.width, canvas.height);
     bitmap.close();
     const dataUrl = canvas.toDataURL('image/webp', 0.82);
