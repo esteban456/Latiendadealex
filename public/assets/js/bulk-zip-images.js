@@ -100,6 +100,8 @@
     const index = state.rows.indexOf(row);
     const element = $('#bulk-zip-preview')?.querySelector(`tr[data-row-index="${index}"]`);
     const statusCell = element?.querySelector('td:last-child');
+    const previewImage = element?.querySelector('td:first-child img');
+    if (previewImage && previewImage.src !== row.url) previewImage.src = row.url;
     if (statusCell) {
       statusCell.className = statusClass(row.status);
       statusCell.innerHTML = `${escapeHtml(statusLabel(row))}${row.message ? `<small>${escapeHtml(row.message)}</small>` : ''}`;
@@ -223,15 +225,41 @@
     }
   }
 
+  let productOverlayPromise;
+  async function loadProductOverlay() {
+    if (!productOverlayPromise) {
+      productOverlayPromise = fetch('/assets/img/plantilla-producto.png', { cache: 'force-cache' })
+        .then((response) => {
+          if (!response.ok) throw new Error('No se pudo cargar la plantilla del producto.');
+          return response.blob();
+        })
+        .then((blob) => createImageBitmap(blob));
+    }
+    return productOverlayPromise;
+  }
+
   async function composeImage(file) {
     if (file.size > 15 * 1024 * 1024) throw new Error('La imagen supera 15 MB.');
-    const bitmap = await createImageBitmap(file, { resizeWidth: 1400, resizeQuality: 'high' });
+    const [bitmap, overlay] = await Promise.all([
+      createImageBitmap(file, { resizeWidth: 1400, resizeQuality: 'high' }),
+      loadProductOverlay(),
+    ]);
     const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
+    canvas.width = overlay.width;
+    canvas.height = overlay.height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('No se pudo preparar la imagen en este navegador.');
-    context.drawImage(bitmap, 0, 0);
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const maxWidth = canvas.width * 0.84;
+    const maxHeight = canvas.height * 0.47;
+    const scale = Math.min(maxWidth / bitmap.width, maxHeight / bitmap.height);
+    const width = bitmap.width * scale;
+    const height = bitmap.height * scale;
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, (canvas.width - width) / 2, canvas.height * 0.47 - height / 2, width, height);
+    context.drawImage(overlay, 0, 0, canvas.width, canvas.height);
     bitmap.close();
     const dataUrl = canvas.toDataURL('image/webp', 0.82);
     if (dataUrl.length > 5_300_000) throw new Error('La imagen sigue siendo muy pesada.');
@@ -286,13 +314,17 @@
         renderRow(row);
         try {
           const dataUrl = await composeImage(row.file);
+          row.url = dataUrl;
+          renderRow(row);
           const uploaded = await uploadDataUrl(dataUrl, csrf);
           row.uploadedUrl = uploaded.image;
+          row.url = uploaded.image;
           row.status = 'uploaded';
           const entry = grouped.get(row.product.id) || { id: row.product.id, images: [] };
           entry.images.push(row.uploadedUrl);
           grouped.set(row.product.id, entry);
         } catch (error) {
+          row.url = URL.createObjectURL(row.file);
           row.status = 'error';
           row.message = error.message || 'No se pudo subir.';
           failed += 1;
