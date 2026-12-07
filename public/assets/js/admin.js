@@ -417,95 +417,13 @@ async function collectProducts(filtered = true) {
 }
 
 function downloadFile(filename, content, type) {
-  const blob = content instanceof Blob ? content : new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-
-function safeZipFolder(value) {
-  const cleaned = String(value || '').normalize('NFKC')
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
-    .replace(/[. ]+$/g, '').trim().slice(0, 120);
-  return cleaned || 'SIN-SKU';
-}
-
-function imageExtension(url, contentType) {
-  const match = String(url || '').split('?')[0].match(/\.(jpe?g|png|webp|gif|avif)$/i);
-  if (match) return match[1].toLowerCase().replace('jpeg', 'jpg');
-  const mime = String(contentType || '').toLowerCase().split(';')[0];
-  return ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' })[mime] || 'img';
-}
-
-async function exportAllProductImagesZip() {
-  const button = $('#export-images-zip');
-  if (!window.JSZip) return notice('No se pudo cargar el creador de ZIP. Recarga el panel e inténtalo de nuevo.', 'error');
-  button.disabled = true;
-  try {
-    notice('Leyendo todo el catálogo y sus fotos…');
-    const { products } = await collectProducts(false);
-    const entries = [];
-    const usedPaths = new Set();
-    for (const product of products) {
-      const images = [...new Set([
-        ...(Array.isArray(product.images) ? product.images : []),
-        product.image,
-      ].filter((value) => typeof value === 'string' && /^https?:\/\//i.test(value)))];
-      if (!images.length) continue;
-      const rawSku = product.sku || product.reference || product.variants?.find((variant) => variant.sku)?.sku;
-      const folder = safeZipFolder(rawSku || ('SIN-SKU-' + (product.id || entries.length + 1)));
-      for (let index = 0; index < images.length; index += 1) {
-        const base = 'foto-' + String(index + 1).padStart(2, '0');
-        let filename = base;
-        let path = folder + '/' + filename;
-        let suffix = 2;
-        while (usedPaths.has(path)) {
-          filename = base + '-' + suffix++;
-          path = folder + '/' + filename;
-        }
-        usedPaths.add(path);
-        entries.push({ url: images[index], folder, filename });
-      }
-    }
-    if (!entries.length) throw new Error('No hay fotos vinculadas a productos para exportar.');
-    const zip = new window.JSZip();
-    for (let index = 0; index < entries.length; index += 1) {
-      const entry = entries[index];
-      if (index === 0 || (index + 1) % 10 === 0) {
-        notice('Descargando foto ' + (index + 1).toLocaleString('es-CO') + ' de ' + entries.length.toLocaleString('es-CO') + ' · SKU ' + entry.folder + '…');
-      }
-      let response;
-      try {
-        response = await fetch(entry.url, { mode: 'cors', credentials: 'omit', cache: 'force-cache' });
-      } catch {
-        throw new Error('No se pudo leer una foto del SKU ' + entry.folder + '. ImageKit debe permitir descarga CORS; no se creó un ZIP incompleto.');
-      }
-      if (!response.ok) throw new Error('Falló la descarga de una foto del SKU ' + entry.folder + ' (HTTP ' + response.status + '). No se creó un ZIP incompleto.');
-      const blob = await response.blob();
-      if (!blob.size) throw new Error('La foto del SKU ' + entry.folder + ' llegó vacía. No se creó un ZIP incompleto.');
-      zip.folder(entry.folder).file(entry.filename + '.' + imageExtension(entry.url, blob.type), blob);
-    }
-    notice('Comprimiendo ' + entries.length.toLocaleString('es-CO') + ' fotos…');
-    const archive = await zip.generateAsync(
-      { type: 'blob', compression: 'STORE', streamFiles: true },
-      (progress) => {
-        if (progress.percent) notice('Preparando ZIP… ' + Math.round(progress.percent) + '%');
-      },
-    );
-    const stamp = new Date().toISOString().slice(0, 10);
-    downloadFile('imagenes-productos-por-SKU-' + stamp + '.zip', archive, 'application/zip');
-    notice('ZIP completo: ' + entries.length.toLocaleString('es-CO') + ' fotos organizadas por SKU.', 'success');
-  } catch (error) {
-    notice(error.message || 'No se pudo crear el ZIP completo.', 'error');
-  } finally {
-    button.disabled = false;
-  }
-}
-
-$('#export-images-zip')?.addEventListener('click', exportAllProductImagesZip);
 
 function csvCell(value) {
   let text = String(value ?? '');
