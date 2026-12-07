@@ -98,7 +98,7 @@
       const type = IMAGE_TYPES[extension];
       if (!type) { stats.skippedUnsupported += 1; continue; }
       stats.supportedImageEntries += 1;
-      stats.foldersWithImages.add(parentFolder(name));
+      stats.foldersWithImages.add(name.replace(/\\/g, '/').split('/').slice(0, -1).join('/'));
       if (uncompressedSize > MAX_IMAGE_BYTES) { stats.skippedPerImageLimit += 1; continue; }
       if (totalBytes + uncompressedSize > MAX_TOTAL_BYTES) { stats.skippedTotalLimit += 1; continue; }
       if (compressedSize === 0) continue;
