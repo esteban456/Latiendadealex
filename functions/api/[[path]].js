@@ -779,12 +779,21 @@ async function adminAddImages(env, body) {
     const url = clean(value, 2000);
     return /^(https?:\/\/|\/(?!\/))/i.test(url) ? url : '';
   };
-  const rows = (await db.prepare('SELECT id, data FROM products').all()).results || [];
+  // Lee solo los productos de este lote; evitar una lectura completa del catálogo por cada parte del ZIP.
+  const ids = [...new Set(items.map((item) => clean(item.id, 120)).filter(Boolean))];
+  const rows = [];
+  for (let offset = 0; offset < ids.length; offset += 80) {
+    const chunk = ids.slice(offset, offset + 80);
+    const placeholders = chunk.map(() => '?').join(',');
+    const result = await db.prepare('SELECT id, data FROM products WHERE id IN (' + placeholders + ')').bind(...chunk).all();
+    rows.push(...(result.results || []));
+  }
   const products = new Map(rows.map((row) => [row.id, JSON.parse(row.data)]));
   const updates = [];
   const results = [];
   const obsoleteImageUrls = new Set();
   const skipped = [];
+  let newImageProducts = 0;
   for (const item of items) {
     const id = clean(item.id, 120);
     if (!id) continue;
@@ -800,6 +809,7 @@ async function adminAddImages(env, body) {
       ...(Array.isArray(product.images) ? product.images : []),
       product.image,
     ].filter(Boolean))];
+    if (!previous.length) newImageProducts += 1;
     const images = additions;
     for (const oldUrl of previous) {
       if (!images.includes(oldUrl)) obsoleteImageUrls.add(oldUrl);
@@ -816,7 +826,19 @@ async function adminAddImages(env, body) {
     await db.batch(updates.slice(index, index + 100).map((item) =>
       db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));
   }
-  await refreshCatalogMeta(db);
+  // Las imágenes no cambian categorías ni disponibilidad: actualizar el contador incrementalmente,
+  // sin volver a leer todos los productos mediante refreshCatalogMeta.
+  const metaRow = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
+  if (metaRow?.data) {
+    let catalog = {};
+    try { catalog = JSON.parse(metaRow.data); } catch { catalog = {}; }
+    catalog.generatedAt = new Date().toISOString();
+    catalog.counts = { ...(catalog.counts || {}) };
+    const withImage = Number(catalog.counts.withImage);
+    if (Number.isFinite(withImage)) catalog.counts.withImage = withImage + newImageProducts;
+    await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data")
+      .bind(JSON.stringify(catalog)).run();
+  }
 
   // Se actualiza primero el catálogo. Solo entonces se borran archivos antiguos
   // que pertenezcan a la carpeta ImageKit configurada para esta tienda.
