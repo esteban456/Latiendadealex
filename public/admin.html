@@ -9,6 +9,15 @@
     <link rel="icon" href="icon.png" />
     <script>try{if(localStorage.getItem('alx.theme')==='dark')document.documentElement.dataset.theme='dark'}catch{}</script>
     <style>
+      .admin-taxonomy-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:12px 0 16px; padding:14px 16px; border:1px solid #e2e7e9; border-radius:12px; background:#fff; }
+      .admin-taxonomy-actions > div { display:grid; gap:2px; flex:1 1 240px; }
+      .admin-taxonomy-actions small { color:#65727e; }
+      .taxonomy-card { width:min(560px,100%); }
+      .taxonomy-card h3 { margin:18px 0 10px; }
+      .taxonomy-card hr { margin:22px 0; border:0; border-top:1px solid var(--line); }
+      html[data-theme="dark"] body:has(.admin-layout) .admin-taxonomy-actions { background:#1a211d!important; border-color:#344039!important; color:#edf2ef!important; }
+      html[data-theme="dark"] body:has(.admin-layout) .admin-taxonomy-actions small { color:#a5b0a9!important; }
+      html[data-theme="dark"] body:has(.admin-layout) .taxonomy-card hr { border-color:#344039; }
       :root { color-scheme: light; --ink: #17212b; --muted: #65727e; --line: #e5e9ed; --brand: #ed6c30; --canvas: #f4f6f8; --green: #0b815a; }
       * { box-sizing: border-box; }
       body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -367,6 +376,11 @@
         <select id="product-filter" aria-label="Otros filtros"><option value="">Todos los productos</option><option value="no-image">Sin imagen</option><option value="recent-images">Fotos agregadas recientemente</option></select>
         <button id="reset-filters" class="button secondary" type="button">Limpiar filtros</button>
       </section>
+      <section class="admin-taxonomy-actions" aria-label="Administrar categorías">
+        <div><strong>Organizar catálogo</strong><small>Crea categorías principales y sus subcategorías.</small></div>
+        <button id="create-category-open" class="button secondary" type="button">＋ Crear catálogo</button>
+        <button id="create-subcategory-open" class="button secondary" type="button">＋ Crear subcatálogo</button>
+      </section>
       <details class="admin-tools-disclosure"><summary>Más opciones para administrar productos</summary><section class="admin-tools" aria-label="Herramientas del catálogo">
         <button id="export-csv" class="button secondary" type="button">Exportar resultados CSV</button>
         <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
@@ -435,6 +449,26 @@
       </section>
     </div>
 
+    <div id="taxonomy-modal" class="modal" hidden>
+      <section class="modal-card taxonomy-card" role="dialog" aria-modal="true" aria-labelledby="taxonomy-title">
+        <header class="modal-heading"><h2 id="taxonomy-title">Administrar categorías</h2><button id="taxonomy-close" class="close" type="button" aria-label="Cerrar">×</button></header>
+        <p class="subtle">Los cambios se guardan en el catálogo y quedan disponibles para clasificar productos.</p>
+        <div id="taxonomy-notice" class="notice" hidden></div>
+        <form id="category-create-form">
+          <h3>Crear catálogo principal</h3>
+          <div class="field"><label for="new-category-name">Nombre del catálogo</label><input id="new-category-name" maxlength="100" required placeholder="Ej. Accesorios para oficina" /></div>
+          <button class="button" type="submit">Guardar catálogo</button>
+        </form>
+        <hr />
+        <form id="subcategory-create-form">
+          <h3>Crear subcatálogo o marca</h3>
+          <div class="field"><label for="new-subcategory-category">Catálogo principal</label><select id="new-subcategory-category" required><option value="">Elige un catálogo</option></select></div>
+          <div class="field"><label for="new-subcategory-name">Nombre del subcatálogo o marca</label><input id="new-subcategory-name" maxlength="100" required placeholder="Ej. Samsung" /></div>
+          <button class="button" type="submit">Guardar subcatálogo</button>
+        </form>
+      </section>
+    </div>
+
     <div id="product-editor" class="modal" hidden>
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="edit-title">
         <header class="modal-heading"><h2 id="edit-title">Agregar producto</h2><button id="close-editor" class="close" type="button" aria-label="Cerrar">×</button></header>
@@ -463,7 +497,7 @@
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261207-large-zip" defer></script>
-    <script src="assets/js/admin.js?v=20261207-admin-theme" defer></script>
+    <script src="assets/js/admin.js?v=20261207-taxonomy" defer></script>
     <script src="assets/js/bulk-products.js?v=20261202-no-stock" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261207-imagekit-direct" defer></script>
 
