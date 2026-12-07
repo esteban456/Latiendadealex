@@ -12,6 +12,9 @@
   const PREVIEW_PLACEHOLDER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" rx="8" fill="#f1f3f5"/><path d="M12 15h24v18H12z" fill="none" stroke="#89939d" stroke-width="2"/><circle cx="19" cy="21" r="2" fill="#89939d"/><path d="m13 30 8-7 5 4 4-3 5 6" fill="none" stroke="#89939d" stroke-width="2"/></svg>');
   const state = {
     rows: [],
+    allRows: [],
+    partStats: [],
+    selectedPart: 1,
     busy: false,
   };
 
@@ -69,6 +72,50 @@
     $('#bulk-zip-file').disabled = state.busy;
     $('#bulk-zip-cancel').disabled = state.busy;
     $('#bulk-zip-close').disabled = state.busy;
+    const partSelect = $('#bulk-zip-part');
+    if (partSelect) partSelect.disabled = state.busy || !state.allRows.length;
+  }
+
+  function formatPartSize(bytes) {
+    const value = Number(bytes) || 0;
+    return value >= 1024 * 1024 ? `${(value / (1024 * 1024)).toFixed(0)} MB` : `${(value / 1024).toFixed(0)} KB`;
+  }
+
+  function updatePartSelector() {
+    const wrap = $('#bulk-zip-part-wrap');
+    const select = $('#bulk-zip-part');
+    const help = $('#bulk-zip-part-help');
+    if (!wrap || !select) return;
+    wrap.hidden = !state.allRows.length;
+    if (state.allRows.length) {
+      for (let part = 1; part <= 2; part += 1) {
+        const option = select.querySelector(`option[value="${part}"]`);
+        const summary = state.partStats[part - 1] || { rows: 0, bytes: 0 };
+        if (option) option.textContent = `Parte ${part} de 2 · ${summary.rows} fotos · ${formatPartSize(summary.bytes)}`;
+      }
+      select.value = String(state.selectedPart);
+      if (help) help.textContent = 'Sube primero una parte y después elige la otra. Todas las fotos del mismo producto permanecen juntas.';
+    }
+  }
+
+  function splitRowsIntoParts(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      const key = row.product?.id
+        ? `product:${row.product.id}`
+        : row.code ? `code:${row.code}` : `path:${row.archivePath}`;
+      const group = groups.get(key) || [];
+      group.push(row);
+      groups.set(key, group);
+    }
+    const stats = [{ rows: 0, bytes: 0 }, { rows: 0, bytes: 0 }];
+    for (const group of groups.values()) {
+      const partIndex = stats[0].bytes <= stats[1].bytes ? 0 : 1;
+      for (const row of group) row.part = partIndex + 1;
+      stats[partIndex].rows += group.length;
+      stats[partIndex].bytes += group.reduce((sum, row) => sum + (Number(row.file.size) || 0), 0);
+    }
+    return stats;
   }
 
   function render() {
@@ -77,10 +124,12 @@
     const saved = rows.filter((row) => row.status === 'saved').length;
     const problems = rows.filter((row) => ['unmatched', 'ambiguous', 'full', 'error'].includes(row.status)).length;
     const summary = $('#bulk-zip-summary');
-    if (!rows.length) {
+    if (!state.allRows.length) {
       summary.textContent = 'Aún no has seleccionado un ZIP.';
+    } else if (!rows.length) {
+      summary.textContent = `La parte ${state.selectedPart} no tiene fotos. Elige la otra parte.`;
     } else {
-      summary.textContent = `${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}.`;
+      summary.textContent = `Parte ${state.selectedPart} de 2 · ${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}.`;
     }
     $('#bulk-zip-preview-wrap').hidden = rows.length === 0;
     $('#bulk-zip-preview').innerHTML = rows.map((row, index) => {
@@ -94,6 +143,7 @@
         <td class="${statusClass(row.status)}">${escapeHtml(statusLabel(row))}${row.message ? `<small>${escapeHtml(row.message)}</small>` : ''}</td>
       </tr>`;
     }).join('');
+    updatePartSelector();
     updateButtons();
   }
 
@@ -119,10 +169,13 @@
   }
 
   function reset() {
-    for (const row of state.rows) {
+    for (const row of state.allRows) {
       if (row.url?.startsWith('blob:')) URL.revokeObjectURL(row.url);
     }
     state.rows = [];
+    state.allRows = [];
+    state.partStats = [];
+    state.selectedPart = 1;
     state.busy = false;
     setNotice('');
     const fileInput = $('#bulk-zip-file');
@@ -214,27 +267,33 @@
         }
       }
 
-      state.rows = rows;
+      state.allRows = rows;
+      state.partStats = splitRowsIntoParts(rows);
+      state.selectedPart = 1;
+      state.rows = state.allRows.filter((row) => row.part === state.selectedPart);
       render();
       const listas = rows.filter((row) => row.status === 'matched').length;
+      const partesResumen = state.partStats.map((part, index) => `Parte ${index + 1}: ${part.rows} fotos (${formatPartSize(part.bytes)})`).join(' · ');
       if (recortado) {
         setNotice(`El ZIP tiene más de ${MAX_BATCH} imágenes; solo se procesarán las primeras ${MAX_BATCH}. Listas: ${listas}.`, 'error');
       } else if (extractionStats.skippedTotalLimit) {
-        setNotice(`El ZIP llegó al límite de 2 GiB descomprimidos: se detectaron ${extractionStats.supportedImageEntries} fotos en ${extractionStats.foldersWithImages} carpetas, pero solo ${images.length} quedaron listas. Divide las carpetas restantes en otro ZIP para importar todo.`, 'error');
+        setNotice(`El ZIP llegó al límite de 2 GiB descomprimidos: se detectaron ${extractionStats.supportedImageEntries} fotos en ${extractionStats.foldersWithImages} carpetas, pero solo ${images.length} quedaron listas. ${partesResumen}. Importa ambas partes para completar el archivo.`, 'error');
       } else if (extractionStats.skippedPerImageLimit || extractionStats.skippedUnsupported) {
         const details = [
           extractionStats.skippedPerImageLimit ? `${extractionStats.skippedPerImageLimit} fotos superan 15 MB` : '',
           extractionStats.skippedUnsupported ? `${extractionStats.skippedUnsupported} archivos no son JPG, PNG, WebP, GIF o AVIF` : '',
         ].filter(Boolean).join('; ');
-        setNotice(`Se detectaron ${images.length} imágenes utilizables. Se omitieron archivos: ${details}.`, 'error');
+        setNotice(`Se detectaron ${images.length} imágenes utilizables. Se omitieron archivos: ${details}. ${partesResumen}.`, 'error');
       } else if (!listas) {
         setNotice('Ninguna carpeta coincide con el SKU de un producto. Revisa que cada imagen esté dentro de una carpeta nombrada con el SKU.', 'error');
       } else {
-        setNotice(`Listo: ${listas} imágenes coinciden y se pueden asignar.`, 'success');
+        setNotice(`ZIP listo. ${partesResumen}. Empieza con la Parte 1 y después elige la Parte 2.`, 'success');
       }
     } catch (error) {
       setNotice(error.message || 'No se pudo leer el ZIP.', 'error');
       state.rows = [];
+      state.allRows = [];
+      state.partStats = [];
       render();
     } finally {
       state.busy = false;
@@ -374,12 +433,13 @@
       const cleanupSummary = cleanup.deleted
         ? ` Se borraron ${cleanup.deleted} fotos anteriores de ImageKit.`
         : '';
+      const nextStep = state.selectedPart === 1 ? ' Ahora selecciona la Parte 2 del mismo ZIP.' : ' Ya terminaste las dos partes.';
       if (failed) {
-        setNotice(`Se asignaron ${assigned} imágenes. ${failed} no se pudieron subir; revisa la tabla.${cleanupSummary}`, 'error');
+        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas. ${failed} no se pudieron subir; revisa la tabla.${cleanupSummary}${nextStep}`, 'error');
       } else if (cleanup.failed) {
-        setNotice(`Listo: ${assigned} imágenes asignadas.${cleanupSummary} Algunas fotos antiguas no se pudieron borrar de ImageKit: ${cleanup.warning || 'inténtalo de nuevo más tarde.'}`, 'error');
+        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary} Algunas fotos antiguas no se pudieron borrar de ImageKit: ${cleanup.warning || 'inténtalo de nuevo más tarde.'}${nextStep}`, 'error');
       } else {
-        setNotice(`Listo: ${assigned} imágenes asignadas.${cleanupSummary} Recarga el panel para ver las miniaturas actualizadas.`, 'success');
+        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary}${nextStep}`, 'success');
       }
     } catch (error) {
       for (const row of rows) {
@@ -412,6 +472,13 @@
   $('#bulk-zip-file')?.addEventListener('change', (event) => {
     const file = event.target.files?.[0];
     if (file) handleFile(file).catch((error) => setNotice(error.message, 'error'));
+  });
+  $('#bulk-zip-part')?.addEventListener('change', (event) => {
+    if (state.busy) return;
+    state.selectedPart = Number(event.target.value) === 2 ? 2 : 1;
+    state.rows = state.allRows.filter((row) => row.part === state.selectedPart);
+    render();
+    setNotice(`Elegiste la Parte ${state.selectedPart} de 2. ${state.rows.length} fotos están en esta parte.`, 'success');
   });
   $('#bulk-zip-submit')?.addEventListener('click', () => submit().catch((error) => setNotice(error.message, 'error')));
 })();
