@@ -8,7 +8,7 @@
   if (!modal) return;
 
   const MAX_IMAGES = 4;
-  const MAX_BATCH = 500;
+  const MAX_PART_BYTES = 256 * 1024 * 1024;\n  const MAX_PART_IMAGES = 200;
   const PREVIEW_PLACEHOLDER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" rx="8" fill="#f1f3f5"/><path d="M12 15h24v18H12z" fill="none" stroke="#89939d" stroke-width="2"/><circle cx="19" cy="21" r="2" fill="#89939d"/><path d="m13 30 8-7 5 4 4-3 5 6" fill="none" stroke="#89939d" stroke-width="2"/></svg>');
   const state = {
     rows: [],
@@ -86,34 +86,37 @@
     const select = $('#bulk-zip-part');
     const help = $('#bulk-zip-part-help');
     if (!wrap || !select) return;
+    const partCount = state.partStats.length;
     wrap.hidden = !state.allRows.length;
     if (state.allRows.length) {
-      for (let part = 1; part <= 2; part += 1) {
-        const option = select.querySelector(`option[value="${part}"]`);
-        const summary = state.partStats[part - 1] || { rows: 0, bytes: 0 };
-        if (option) option.textContent = `Parte ${part} de 2 · ${summary.rows} fotos · ${formatPartSize(summary.bytes)}`;
-      }
+      select.innerHTML = state.partStats.map((summary, index) =>
+        `<option value="${index + 1}">Parte ${index + 1} de ${partCount} · ${summary.rows} fotos · ${formatPartSize(summary.bytes)}</option>`,
+      ).join('');
       select.value = String(state.selectedPart);
-      if (help) help.textContent = 'Sube primero una parte y después elige la otra. Todas las fotos del mismo producto permanecen juntas.';
+      if (help) help.textContent = `El ZIP se divide automáticamente en partes de hasta 256 MB o 200 fotos. Importa cada parte por separado; las fotos de cada producto permanecen juntas.`;
     }
   }
 
   function splitRowsIntoParts(rows) {
     const groups = new Map();
     for (const row of rows) {
-      const key = row.product?.id
-        ? `product:${row.product.id}`
-        : row.code ? `code:${row.code}` : `path:${row.archivePath}`;
+      const key = row.product?.id ? `product:${row.product.id}` : `path:${row.archivePath}`;
       const group = groups.get(key) || [];
       group.push(row);
       groups.set(key, group);
     }
-    const stats = [{ rows: 0, bytes: 0 }, { rows: 0, bytes: 0 }];
+    const stats = [{ rows: 0, bytes: 0 }];
     for (const group of groups.values()) {
-      const partIndex = stats[0].bytes <= stats[1].bytes ? 0 : 1;
-      for (const row of group) row.part = partIndex + 1;
-      stats[partIndex].rows += group.length;
-      stats[partIndex].bytes += group.reduce((sum, row) => sum + (Number(row.file.size) || 0), 0);
+      const groupBytes = group.reduce((sum, row) => sum + (Number(row.file.size) || 0), 0);
+      let current = stats[stats.length - 1];
+      if (current.rows && (current.bytes + groupBytes > MAX_PART_BYTES || current.rows + group.length > MAX_PART_IMAGES)) {
+        stats.push({ rows: 0, bytes: 0 });
+        current = stats[stats.length - 1];
+      }
+      const partNumber = stats.length;
+      for (const row of group) row.part = partNumber;
+      current.rows += group.length;
+      current.bytes += groupBytes;
     }
     return stats;
   }
@@ -220,9 +223,6 @@
         if (extractionStats.skippedPerImageLimit) throw new Error('Las imágenes del ZIP superan el máximo de 15 MB por foto. Redúcelas o conviértelas a WebP e inténtalo de nuevo.');
         throw new Error('El ZIP no contiene imágenes compatibles (JPG, PNG, WebP, GIF o AVIF).');
       }
-      const recortado = images.length > MAX_BATCH;
-      if (recortado) images = images.slice(0, MAX_BATCH);
-
       setNotice('Buscando coincidencias con los códigos de los productos…');
       const data = await request('/api/admin/products/codes');
       const index = buildIndex(data.products || []);
@@ -274,10 +274,8 @@
       render();
       const listas = rows.filter((row) => row.status === 'matched').length;
       const partesResumen = state.partStats.map((part, index) => `Parte ${index + 1}: ${part.rows} fotos (${formatPartSize(part.bytes)})`).join(' · ');
-      if (recortado) {
-        setNotice(`El ZIP tiene más de ${MAX_BATCH} imágenes; solo se procesarán las primeras ${MAX_BATCH}. Listas: ${listas}.`, 'error');
-      } else if (extractionStats.skippedTotalLimit) {
-        setNotice(`El ZIP llegó al límite de 2 GiB descomprimidos: se detectaron ${extractionStats.supportedImageEntries} fotos en ${extractionStats.foldersWithImages} carpetas, pero solo ${images.length} quedaron listas. ${partesResumen}. Importa ambas partes para completar el archivo.`, 'error');
+      if (extractionStats.skippedTotalLimit) {
+        setNotice(`El ZIP llegó al límite de 4 GiB descomprimidos: se detectaron ${extractionStats.supportedImageEntries} fotos en ${extractionStats.foldersWithImages} carpetas, pero solo ${images.length} quedaron listas. ${partesResumen}.`, 'error');
       } else if (extractionStats.skippedPerImageLimit || extractionStats.skippedUnsupported) {
         const details = [
           extractionStats.skippedPerImageLimit ? `${extractionStats.skippedPerImageLimit} fotos superan 15 MB` : '',
@@ -287,7 +285,7 @@
       } else if (!listas) {
         setNotice('Ninguna carpeta coincide con el SKU de un producto. Revisa que cada imagen esté dentro de una carpeta nombrada con el SKU.', 'error');
       } else {
-        setNotice(`ZIP listo. ${partesResumen}. Empieza con la Parte 1 y después elige la Parte 2.`, 'success');
+        setNotice(`ZIP listo. ${partesResumen}. Elige una parte e impórtalas en orden.`, 'success');
       }
     } catch (error) {
       setNotice(error.message || 'No se pudo leer el ZIP.', 'error');
@@ -433,7 +431,7 @@
       const cleanupSummary = cleanup.deleted
         ? ` Se borraron ${cleanup.deleted} fotos anteriores de ImageKit.`
         : '';
-      const nextStep = state.selectedPart === 1 ? ' Ahora selecciona la Parte 2 del mismo ZIP.' : ' Ya terminaste las dos partes.';
+      const nextStep = state.selectedPart < state.partStats.length ? ' Ahora selecciona la Parte ' + (state.selectedPart + 1) + ' del mismo ZIP.' : ' Ya terminaste todas las partes.';
       if (failed) {
         setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas. ${failed} no se pudieron subir; revisa la tabla.${cleanupSummary}${nextStep}`, 'error');
       } else if (cleanup.failed) {
