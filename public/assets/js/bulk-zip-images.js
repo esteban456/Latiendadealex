@@ -64,7 +64,7 @@
   }
 
   function updateButtons() {
-    const hasWork = state.rows.some((row) => ['matched', 'ready', 'uploaded'].includes(row.status));
+    const hasWork = state.rows.some((row) => ['matched', 'ready', 'uploaded', 'error'].includes(row.status));
     const submit = $('#bulk-zip-submit');
     if (submit) {
       submit.disabled = state.busy || !hasWork;
@@ -402,7 +402,7 @@
 
   async function submit() {
     if (state.busy) return;
-    const rows = state.rows.filter((row) => ['matched', 'ready', 'uploaded'].includes(row.status));
+    const rows = state.rows.filter((row) => ['matched', 'ready', 'uploaded', 'error'].includes(row.status));
     if (!rows.length) {
       const skipped = state.rows.filter((row) => row.status === 'skipped').length;
       setNotice(skipped ? 'Estas ' + skipped + ' imágenes ya estaban cargadas; no se volvieron a procesar.' : 'No hay imágenes coincidentes para asignar.', skipped ? 'success' : 'error');
@@ -434,6 +434,7 @@
       }
       let authIndex = 0;
       let failed = 0;
+      const failedProductIds = new Set();
 
       for (const row of rows) {
         if (row.uploadedUrl) continue;
@@ -457,12 +458,19 @@
           row.url = PREVIEW_PLACEHOLDER;
           row.status = 'error';
           row.message = error.message || 'No se pudo subir.';
+          failedProductIds.add(row.product.id);
           failed += 1;
         }
         renderRow(row);
       }
 
-      const uploadedProductIds = new Set(rows.filter((row) => row.uploadedUrl).map((row) => row.product.id));
+      for (const row of rows) {
+        if (row.uploadedUrl && failedProductIds.has(row.product.id)) {
+          row.status = 'ready';
+          row.message = 'Se subió a ImageKit, pero no se asignó porque otra foto del producto falló. Reintenta para completarlo.';
+        }
+      }
+      const uploadedProductIds = new Set(rows.filter((row) => row.uploadedUrl && !failedProductIds.has(row.product.id)).map((row) => row.product.id));
       const grouped = new Map();
       for (const row of state.rows) {
         if (!uploadedProductIds.has(row.product?.id)) continue;
@@ -485,6 +493,7 @@
       const savedIds = new Set((saved.results || []).map((item) => item.id));
       let assigned = 0;
       for (const row of rows) {
+        if (row.uploadedUrl && failedProductIds.has(row.product.id)) continue;
         if (row.uploadedUrl && savedIds.has(row.product.id)) {
           row.status = 'saved';
           row.message = '';
