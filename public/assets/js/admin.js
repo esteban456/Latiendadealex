@@ -376,6 +376,40 @@ $('#product-search').addEventListener('input', () => {
   }, 250);
 });
 
+const imageKitSettingsModal = $('#imagekit-settings-modal');
+const imageKitSettingsNotice = $('#imagekit-settings-notice');
+function imageKitSettingsMessage(message, kind = '') {
+  imageKitSettingsNotice.textContent = message;
+  imageKitSettingsNotice.className = 'notice ' + kind;
+  imageKitSettingsNotice.hidden = !message;
+}
+function closeImageKitSettings() {
+  imageKitSettingsModal.hidden = true;
+  document.body.classList.remove('modal-open');
+}
+$('#imagekit-settings-open').addEventListener('click', () => {
+  imageKitSettingsMessage('');
+  $('#imagekit-public-key').value = '';
+  imageKitSettingsModal.hidden = false;
+  document.body.classList.add('modal-open');
+  $('#imagekit-public-key').focus();
+});
+$('#imagekit-settings-close').addEventListener('click', closeImageKitSettings);
+$('#imagekit-settings-cancel').addEventListener('click', closeImageKitSettings);
+imageKitSettingsModal.addEventListener('click', (event) => { if (event.target === imageKitSettingsModal) closeImageKitSettings(); });
+$('#imagekit-settings-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('#imagekit-settings-save');
+  button.disabled = true;
+  imageKitSettingsMessage('Guardando la clave pública…');
+  try {
+    await request('/api/admin/settings/imagekit-public-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ publicKey: $('#imagekit-public-key').value.trim(), csrf: state.csrf }) });
+    $('#imagekit-public-key').value = '';
+    imageKitSettingsMessage('Clave pública guardada. Ya puedes volver a cargar las imágenes.');
+  } catch (error) { imageKitSettingsMessage(error.message, 'error'); }
+  finally { button.disabled = false; }
+});
+
 const taxonomyModal = $('#taxonomy-modal');
 const taxonomyNotice = $('#taxonomy-notice');
 function taxonomyMessage(message, kind = '') {
