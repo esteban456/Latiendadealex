@@ -477,7 +477,7 @@
           <div id="editor-notice" class="notice" role="status" aria-live="polite" hidden></div>
           <div class="form-grid">
             <div class="field"><label for="field-name">Nombre *</label><input id="field-name" maxlength="180" required /></div>
-            <div class="field"><label for="field-brand">Marca</label><input id="field-brand" maxlength="100" /></div>
+            <div class="field"><label for="field-brand">Marca / subcatálogo</label><input id="field-brand" list="brand-options" maxlength="100" /><datalist id="brand-options"></datalist></div>
             <div class="field span-2"><label for="field-cost">Costo (lo que pagas) *</label><input id="field-cost" type="number" min="1" step="1" required /><small class="subtle">Del costo salen solos el precio de contado y el de crédito según el tramo.</small></div>
             <div class="field"><label for="field-price">Precio de contado (pesos)</label><input id="field-price" type="number" min="1" step="1" readonly /></div>
             <div class="field"><label for="field-credit-price">Precio a crédito (pesos)</label><input id="field-credit-price" type="number" min="1" step="1" readonly /></div>
