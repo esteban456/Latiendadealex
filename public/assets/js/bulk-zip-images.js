@@ -133,7 +133,7 @@
     } else if (!rows.length) {
       summary.textContent = `La parte ${state.selectedPart} no tiene fotos. Elige la otra parte.`;
     } else {
-      summary.textContent = `Parte ${state.selectedPart} de 2 · ${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}.`;
+      summary.textContent = `Parte ${state.selectedPart} de ${state.partStats.length} · ${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}.`;
     }
     $('#bulk-zip-preview-wrap').hidden = rows.length === 0;
     $('#bulk-zip-preview').innerHTML = rows.map((row, index) => {
@@ -477,7 +477,7 @@
     state.selectedPart = Number(event.target.value) === 2 ? 2 : 1;
     state.rows = state.allRows.filter((row) => row.part === state.selectedPart);
     render();
-    setNotice(`Elegiste la Parte ${state.selectedPart} de 2. ${state.rows.length} fotos están en esta parte.`, 'success');
+    setNotice(`Elegiste la Parte ${state.selectedPart} de ${state.partStats.length}. ${state.rows.length} fotos están en esta parte.`, 'success');
   });
   $('#bulk-zip-submit')?.addEventListener('click', () => submit().catch((error) => setNotice(error.message, 'error')));
 })();
