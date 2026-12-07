@@ -128,6 +128,7 @@
     const rows = state.rows;
     const matched = rows.filter((row) => ['matched', 'uploading', 'uploaded', 'ready', 'saved'].includes(row.status)).length;
     const saved = rows.filter((row) => row.status === 'saved').length;
+    const skipped = rows.filter((row) => row.status === 'skipped').length;
     const problems = rows.filter((row) => ['unmatched', 'ambiguous', 'full', 'error'].includes(row.status)).length;
     const summary = $('#bulk-zip-summary');
     if (!state.allRows.length) {
@@ -135,7 +136,7 @@
     } else if (!rows.length) {
       summary.textContent = `La parte ${state.selectedPart} no tiene fotos. Elige la otra parte.`;
     } else {
-      summary.textContent = `Parte ${state.selectedPart} de ${state.partStats.length} · ${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}.`;
+      summary.textContent = `Parte ${state.selectedPart} de ${state.partStats.length} · ${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}${skipped ? ` · ${skipped} omitidas` : ''}.`;
     }
     $('#bulk-zip-preview-wrap').hidden = rows.length === 0;
     $('#bulk-zip-preview').innerHTML = rows.map((row, index) => {
@@ -166,10 +167,11 @@
     const rows = state.rows;
     const matched = rows.filter((item) => ['matched', 'uploading', 'uploaded', 'ready', 'saved'].includes(item.status)).length;
     const saved = rows.filter((item) => item.status === 'saved').length;
+    const skipped = rows.filter((item) => item.status === 'skipped').length;
     const problems = rows.filter((item) => ['unmatched', 'ambiguous', 'full', 'error'].includes(item.status)).length;
     const summary = $('#bulk-zip-summary');
     if (summary && rows.length) {
-      summary.textContent = `${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}.`;
+      summary.textContent = `${rows.length} imágenes · ${matched} con producto · ${problems} con problema${saved ? ` · ${saved} asignadas` : ''}${skipped ? ` · ${skipped} omitidas` : ''}.`;
     }
     updateButtons();
   }
