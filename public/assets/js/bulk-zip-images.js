@@ -437,13 +437,16 @@
 
       for (const row of rows) {
         if (row.uploadedUrl) continue;
-        row.status = 'uploading';
+        row.status = 'validating';
+        row.message = 'Comprobando que se pueda leer y preparar…';
         renderRow(row);
         try {
           const sourceFile = typeof row.file.read === 'function' ? await row.file.read() : row.file;
           const dataUrl = await composeImage(sourceFile);
           if (row.url.startsWith('blob:')) URL.revokeObjectURL(row.url);
           row.url = dataUrl;
+          row.status = 'uploading';
+          row.message = 'Archivo válido; enviando a ImageKit…';
           renderRow(row);
           const uploaded = await uploadDirectToImageKit(dataUrl, uploadAuth[authIndex++]);
           row.uploadedUrl = uploaded.image;
