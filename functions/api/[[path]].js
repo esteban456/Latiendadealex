@@ -437,6 +437,10 @@ async function adminApi(request, url, env) {
       return json({ error: 'No se pudieron consultar los códigos de productos.', detail: String(error?.message || error).slice(0, 240) }, 500);
     }
   }
+  if (request.method === 'POST' && url.pathname === '/api/admin/settings/imagekit-public-key') {
+    try { return await adminSaveImageKitPublicKey(env.DB, body); }
+    catch (error) { console.error('adminSaveImageKitPublicKey error:', error); return json({ error: 'No se pudo guardar la clave pública. ' + String(error?.message || error).slice(0, 180) }, 500); }
+  }
   if (request.method === 'POST' && url.pathname === '/api/admin/categories') {
     try { return await adminCreateCategory(env.DB, body); }
     catch (error) { console.error('adminCreateCategory error:', error); return json({ error: 'No se pudo crear el catálogo. ' + String(error?.message || error).slice(0, 180) }, 500); }
@@ -938,9 +942,32 @@ async function adminDeleteAllImages(env) {
   return json({ ok: true, done: true, deletedImages: 0, productsUpdated: updates.length });
 }
 
+async function adminSaveImageKitPublicKey(db, body) {
+  if (!db) return json({ error: 'No está disponible la base de datos D1.' }, 503);
+  const publicKey = String(body.publicKey || '').trim();
+  if (!/^public_[A-Za-z0-9_-]{8,250}$/.test(publicKey)) return json({ error: 'La clave debe ser la clave pública de ImageKit y empezar por public_.' }, 400);
+  await db.prepare('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)').run();
+  await db.prepare("INSERT INTO app_settings (key, value) VALUES ('imagekit_public_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(publicKey).run();
+  return json({ ok: true });
+}
+
+async function getImageKitPublicKey(env) {
+  if (env.IMAGEKIT_PUBLIC_KEY) return String(env.IMAGEKIT_PUBLIC_KEY).trim();
+  if (!env.DB) return '';
+  try {
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)').run();
+    const row = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'imagekit_public_key'").first();
+    return String(row?.value || '').trim();
+  } catch (error) {
+    console.error('getImageKitPublicKey error:', error);
+    return '';
+  }
+}
+
 async function imageKitUploadAuth(env, body) {
   if (!env.IMAGEKIT_PRIVATE_KEY) return json({ error: 'Configura IMAGEKIT_PRIVATE_KEY en los secretos de Cloudflare.' }, 503);
-  if (!env.IMAGEKIT_PUBLIC_KEY) return json({ error: 'Configura IMAGEKIT_PUBLIC_KEY en las variables de Cloudflare.' }, 503);
+  const publicKey = await getImageKitPublicKey(env);
+  if (!publicKey) return json({ error: 'Configura la clave pública de ImageKit en Admin → Más opciones → Configurar ImageKit.' }, 503);
   const count = Math.min(200, Math.max(1, Math.floor(Number(body.count) || 1)));
   const expire = Math.floor(Date.now() / 1000) + 55 * 60;
   const key = await crypto.subtle.importKey(
@@ -961,7 +988,7 @@ async function imageKitUploadAuth(env, body) {
     return { token, expire, signature };
   }));
   return json({
-    publicKey: env.IMAGEKIT_PUBLIC_KEY,
+    publicKey,
     folder: env.IMAGEKIT_FOLDER || '/Latiendadealex',
     uploads,
   });
