@@ -119,6 +119,7 @@
       }
       const flags = directoryView.getUint16(offset + 8, true);
       const method = directoryView.getUint16(offset + 10, true);
+      const crc32 = directoryView.getUint32(offset + 16, true);
       const compressedSize = directoryView.getUint32(offset + 20, true);
       const uncompressedSize = directoryView.getUint32(offset + 24, true);
       const nameLength = directoryView.getUint16(offset + 28, true);
@@ -151,6 +152,7 @@
         name: baseName(path),
         type,
         size: uncompressedSize,
+        crc32,
         folderCode: parentFolder(path),
         archivePath: path,
         method,
