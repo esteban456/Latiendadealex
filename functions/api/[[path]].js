@@ -485,6 +485,7 @@ async function adminApi(request, url, env) {
     await refreshCatalogMeta(env.DB);
     return json({ ok: true, deleted: Number(count?.total || 0) });
   }
+  if (request.method === 'POST' && url.pathname === '/api/admin/upload-auth') return imageKitUploadAuth(env, body);
   if (request.method === 'POST' && url.pathname === '/api/admin/upload') return uploadImage(env, body);
   return json({ error: 'Ruta de administración no encontrada.' }, 404);
 }
@@ -888,6 +889,35 @@ async function adminDeleteAllImages(env) {
   }
   await refreshCatalogMeta(env.DB);
   return json({ ok: true, done: true, deletedImages: 0, productsUpdated: updates.length });
+}
+
+async function imageKitUploadAuth(env, body) {
+  if (!env.IMAGEKIT_PRIVATE_KEY) return json({ error: 'Configura IMAGEKIT_PRIVATE_KEY en los secretos de Cloudflare.' }, 503);
+  if (!env.IMAGEKIT_PUBLIC_KEY) return json({ error: 'Configura IMAGEKIT_PUBLIC_KEY en las variables de Cloudflare.' }, 503);
+  const count = Math.min(200, Math.max(1, Math.floor(Number(body.count) || 1)));
+  const expire = Math.floor(Date.now() / 1000) + 55 * 60;
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(env.IMAGEKIT_PRIVATE_KEY),
+    { name: 'HMAC', hash: 'SHA-1' },
+    false,
+    ['sign'],
+  );
+  const uploads = await Promise.all(Array.from({ length: count }, async () => {
+    const token = crypto.randomUUID();
+    const signatureBytes = new Uint8Array(await crypto.subtle.sign(
+      'HMAC',
+      key,
+      new TextEncoder().encode(token + expire),
+    ));
+    const signature = [...signatureBytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    return { token, expire, signature };
+  }));
+  return json({
+    publicKey: env.IMAGEKIT_PUBLIC_KEY,
+    folder: env.IMAGEKIT_FOLDER || '/Latiendadealex',
+    uploads,
+  });
 }
 
 async function uploadImage(env, body) {
