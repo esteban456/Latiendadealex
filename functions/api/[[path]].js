@@ -826,19 +826,9 @@ async function adminAddImages(env, body) {
     await db.batch(updates.slice(index, index + 100).map((item) =>
       db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));
   }
-  // Las imágenes no cambian categorías ni disponibilidad: actualizar el contador incrementalmente,
-  // sin volver a leer todos los productos mediante refreshCatalogMeta.
-  const metaRow = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
-  if (metaRow?.data) {
-    let catalog = {};
-    try { catalog = JSON.parse(metaRow.data); } catch { catalog = {}; }
-    catalog.generatedAt = new Date().toISOString();
-    catalog.counts = { ...(catalog.counts || {}) };
-    const withImage = Number(catalog.counts.withImage);
-    if (Number.isFinite(withImage)) catalog.counts.withImage = withImage + newImageProducts;
-    await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data")
-      .bind(JSON.stringify(catalog)).run();
-  }
+  // Solo se modifica una fila de metadatos; no se vuelve a leer todo el catálogo.
+  await db.prepare("UPDATE catalog_meta SET data = json_set(data, '$.generatedAt', ?, '$.counts.withImage', COALESCE(json_extract(data, '$.counts.withImage'), 0) + ?) WHERE id = 'catalog'")
+    .bind(new Date().toISOString(), newImageProducts).run();
 
   // Se actualiza primero el catálogo. Solo entonces se borran archivos antiguos
   // que pertenezcan a la carpeta ImageKit configurada para esta tienda.
