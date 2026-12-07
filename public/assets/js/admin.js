@@ -21,7 +21,7 @@ adminThemeToggle?.addEventListener('click', () => {
   paintAdminTheme();
 });
 
-const catalogSubcategories = {
+const defaultCatalogSubcategories = {
   'Tu TV!': ['TELEVISORES', 'Decodificadores y ONN para tu TV!', 'Base Televisor', 'MONITORES'],
   Smartwatch: ['REDMI', 'XIAOMI', 'APPLE WATCH', 'HUAWEI', 'KALLEY', 'SMARTWATCH'],
   Hogar: ['LAVADORAS', 'AIRE ACONDICIONADO', 'VENTILADORES', 'ASPIRADORAS', 'ENCHUFES', 'TIMBRES', 'SEGURIDAD', 'PORTARETRATOS', 'ADAPTADORES ROCETAS', 'ALMUHADAS', 'PLANCHAS'],
@@ -39,6 +39,7 @@ const catalogSubcategories = {
   Celulares: ['SAMSUNG', 'APPLE', 'REDMI', 'MOTOROLA', 'INFINIX', 'HONOR', 'OPPO', 'POCO', 'TECNO', 'XIAOMI', 'ZTE', 'REALME', 'KALLEY', 'ULEFONE', 'ALCATEL', 'TCL', 'VIVO', 'FLECHAS / ROMPEMUROS'],
   Sonido: ['JBL', 'FOL', 'TCL', 'KALLEY', 'XIAOMI', 'BOSE', 'harman kardon', 'OTROS'],
 };
+let catalogSubcategories = { ...defaultCatalogSubcategories };
 function paintSubcategoryOptions() {
   const select = $('#subcategory-filter');
   if (!select) return;
@@ -161,8 +162,16 @@ async function loadProducts() {
   const data = await request(`/api/admin/products?${params}`);
   state.total = data.total;
   state.categories = data.categories || [];
+  catalogSubcategories = { ...defaultCatalogSubcategories, ...(data.subcategoryMap || {}) };
   $('#category-filter').innerHTML = '<option value="">Todas las categorías</option>' + state.categories.map((category) => `<option value="${escapeHtml(category.name)}">${escapeHtml(category.name)}</option>`).join('');
   $('#category-filter').value = state.category;
+  paintSubcategoryOptions();
+  const categorySelect = $('#new-subcategory-category');
+  if (categorySelect) {
+    const selectedParent = categorySelect.value;
+    categorySelect.innerHTML = '<option value="">Elige un catálogo</option>' + state.categories.map((category) => '<option value="' + escapeHtml(category.name) + '">' + escapeHtml(category.name) + '</option>').join('');
+    if (state.categories.some((category) => category.name === selectedParent)) categorySelect.value = selectedParent;
+  }
   const summary = data.summary || {};
   $('#stat-total').textContent = Number(summary.total ?? state.total).toLocaleString('es-CO');
   $('#stat-available').textContent = Number(summary.available || 0).toLocaleString('es-CO');
@@ -363,6 +372,63 @@ $('#product-search').addEventListener('input', () => {
     state.offset = 0;
     loadProducts().catch((error) => notice(error.message, 'error'));
   }, 250);
+});
+
+const taxonomyModal = $('#taxonomy-modal');
+const taxonomyNotice = $('#taxonomy-notice');
+function taxonomyMessage(message, kind = '') {
+  taxonomyNotice.textContent = message;
+  taxonomyNotice.className = 'notice ' + kind;
+  taxonomyNotice.hidden = !message;
+}
+function openTaxonomyModal(mode) {
+  taxonomyMessage('');
+  $('#category-create-form').hidden = mode === 'subcategory';
+  $('#subcategory-create-form').hidden = mode === 'category';
+  taxonomyModal.hidden = false;
+  document.body.classList.add('modal-open');
+  (mode === 'category' ? $('#new-category-name') : $('#new-subcategory-category')).focus();
+}
+function closeTaxonomyModal() {
+  taxonomyModal.hidden = true;
+  document.body.classList.remove('modal-open');
+}
+$('#create-category-open').addEventListener('click', () => openTaxonomyModal('category'));
+$('#create-subcategory-open').addEventListener('click', () => openTaxonomyModal('subcategory'));
+$('#taxonomy-close').addEventListener('click', closeTaxonomyModal);
+taxonomyModal.addEventListener('click', (event) => { if (event.target === taxonomyModal) closeTaxonomyModal(); });
+$('#category-create-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  button.disabled = true;
+  taxonomyMessage('Guardando catálogo…');
+  try {
+    const result = await request('/api/admin/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('#new-category-name').value.trim(), csrf: state.csrf }) });
+    $('#new-category-name').value = '';
+    state.categories = result.categories || state.categories;
+    state.category = result.name || '';
+    state.subcategory = '';
+    state.offset = 0;
+    await loadProducts();
+    taxonomyMessage('Catálogo creado y listo para usar.');
+  } catch (error) { taxonomyMessage(error.message, 'error'); }
+  finally { button.disabled = false; }
+});
+$('#subcategory-create-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  button.disabled = true;
+  taxonomyMessage('Guardando subcatálogo…');
+  try {
+    const result = await request('/api/admin/subcategories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category: $('#new-subcategory-category').value, name: $('#new-subcategory-name').value.trim(), csrf: state.csrf }) });
+    catalogSubcategories = { ...catalogSubcategories, ...(result.subcategoryMap || {}) };
+    state.category = result.category || '';
+    state.subcategory = result.name || '';
+    state.offset = 0;
+    await loadProducts();
+    taxonomyMessage('Subcatálogo creado y listo para usar.');
+  } catch (error) { taxonomyMessage(error.message, 'error'); }
+  finally { button.disabled = false; }
 });
 
 $('#subcategory-filter').addEventListener('change', () => { state.subcategory = $('#subcategory-filter').value; state.offset = 0; loadProducts().catch((error) => notice(error.message, 'error')); });
