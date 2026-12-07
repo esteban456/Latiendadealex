@@ -274,12 +274,12 @@
     <div id="bulk-zip-modal" class="modal" hidden>
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="bulk-zip-title">
         <header class="modal-heading"><h2 id="bulk-zip-title">Importar imágenes por código</h2><button id="bulk-zip-close" class="close" type="button" aria-label="Cerrar">×</button></header>
-        <p class="subtle">Sube un ZIP organizado en carpetas nombradas con el código/SKU del producto (ejemplo: <code>CON12102026_001/foto1.png</code>). Cada imagen se asigna al producto usando el nombre de su carpeta; el nombre del archivo puede ser cualquiera. Puedes incluir varias fotos por carpeta; las fotos nuevas reemplazan las anteriores y se asignan hasta 4 por producto. Puedes importar hasta 500 imágenes por ZIP de hasta 1 GiB comprimido y 2 GiB descomprimido (máximo 15 MB por foto). Al leerlo, el importador lo separa en Parte 1 y Parte 2, manteniendo juntas las fotos de cada producto. Se procesa una parte a la vez para evitar sobrecargar Cloudflare. Al asignarlas, las fotos nuevas reemplazan las anteriores del producto; las fotos antiguas propias de la tienda también se borran de ImageKit. Las imágenes se procesan una a una y se superpone la plantilla.</p>
+        <p class="subtle">Sube un ZIP organizado en carpetas nombradas con el código/SKU del producto (ejemplo: <code>CON12102026_001/foto1.png</code>). Cada imagen se asigna al producto usando el nombre de su carpeta; el nombre del archivo puede ser cualquiera. Puedes incluir varias fotos por carpeta; las fotos nuevas reemplazan las anteriores y se asignan hasta 4 por producto. Puedes importar hasta 500 imágenes por ZIP de hasta 1 GiB comprimido y 2 GiB descomprimido (máximo 15 MB por foto). Al leerlo, el importador crea partes de hasta 256 MB o 200 imágenes, según lo que ocurra primero. Se procesa una parte a la vez para cuidar el servidor de Cloudflare. Al asignarlas, las fotos nuevas reemplazan las anteriores del producto; las fotos antiguas propias de la tienda también se borran de ImageKit. Las imágenes se procesan una a una y se superpone la plantilla.</p>
         <div id="bulk-zip-notice" class="notice" role="status" aria-live="polite" hidden></div>
         <label class="upload-label" for="bulk-zip-file">Elegir ZIP <input id="bulk-zip-file" type="file" accept=".zip,application/zip,application/x-zip-compressed" /></label>
         <div id="bulk-zip-part-wrap" class="field" hidden style="max-width:380px;margin-top:14px">
           <label for="bulk-zip-part">Parte del ZIP que vas a importar</label>
-          <select id="bulk-zip-part" disabled><option value="1">Parte 1 de 2</option><option value="2">Parte 2 de 2</option></select>
+          <select id="bulk-zip-part" disabled></select>
           <small id="bulk-zip-part-help" class="subtle">Cada producto queda completo dentro de una sola parte.</small>
         </div>
         <p id="bulk-zip-summary" class="subtle">Aún no has seleccionado un ZIP.</p>
@@ -315,10 +315,10 @@
       </section>
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-    <script src="assets/js/zip-images.js?v=20261207-zip-parts" defer></script>
+    <script src="assets/js/zip-images.js?v=20261207-large-zip" defer></script>
     <script src="assets/js/admin.js?v=20261207-admin-theme" defer></script>
     <script src="assets/js/bulk-products.js?v=20261202-no-stock" defer></script>
-    <script src="assets/js/bulk-zip-images.js?v=20261207-zip-parts" defer></script>
+    <script src="assets/js/bulk-zip-images.js?v=20261207-large-zip" defer></script>
 
       <script src="assets/js/motion.js?v=20261126-soft" defer></script>
   </body>
