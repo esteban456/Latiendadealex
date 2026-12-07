@@ -619,6 +619,8 @@ async function adminProductCodes(db) {
       brand: product.brand || '',
       category: (product.categories || [])[0]?.name || product.category || '',
       imageCount: images.length,
+      images,
+      importKeys: Array.isArray(product.imageImportKeys) ? product.imageImportKeys : [],
       codes: productMatchCodes(product),
     };
   });
@@ -762,6 +764,7 @@ async function adminSave(db, body, refreshMeta = true) {
     available: active, specs: previous.specs || {}, tags: previous.tags || [], source: previous.source || 'panel-admin',
   };
   product.variants = paymentVariants;
+  if (JSON.stringify(images) !== JSON.stringify(previousImages)) delete product.imageImportKeys;
   await db.prepare('INSERT INTO products (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(product.id, JSON.stringify(product)).run();
   if (refreshMeta) await refreshCatalogMeta(db);
   return json({ ok: true, product });
@@ -787,7 +790,11 @@ async function adminAddImages(env, body) {
     if (!id) continue;
     const product = products.get(id);
     if (!product) { skipped.push({ id, reason: 'No encontrado' }); continue; }
-    const additions = [...new Set((Array.isArray(item.images) ? item.images : []).map(safeImageUrl).filter(Boolean))].slice(0, 4);
+    const imageItems = (Array.isArray(item.images) ? item.images : []).map((url, index) => ({
+      url: safeImageUrl(url),
+      importKey: clean(Array.isArray(item.importKeys) ? item.importKeys[index] : '', 80),
+    })).filter((entry) => entry.url).slice(0, 4);
+    const additions = [...new Set(imageItems.map((entry) => entry.url))];
     if (!additions.length) { skipped.push({ id, reason: 'Sin imágenes válidas' }); continue; }
     const previous = [...new Set([
       ...(Array.isArray(product.images) ? product.images : []),
@@ -799,6 +806,7 @@ async function adminAddImages(env, body) {
     }
     product.images = images;
     product.image = images[0];
+    product.imageImportKeys = images.map((url) => imageItems.find((entry) => entry.url === url)?.importKey || '');
     product.imagesAddedAt = new Date().toISOString();
     updates.push({ id, data: JSON.stringify(product) });
     results.push({ id, images });
@@ -931,6 +939,7 @@ async function adminDeleteAllImages(env) {
     const product = JSON.parse(row.data);
     product.image = '';
     product.images = [];
+    delete product.imageImportKeys;
     delete product.imagesAddedAt;
     return { id: row.id, data: JSON.stringify(product) };
   });
