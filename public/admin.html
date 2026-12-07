@@ -266,6 +266,45 @@
       html[data-theme="dark"] body:has(#admin-login-view) #admin-login-view input:-webkit-autofill:focus {
         -webkit-box-shadow:0 0 0 1000px #202923 inset !important; -webkit-text-fill-color:#edf2ef !important; caret-color:#edf2ef;
       }
+
+      body:has(.admin-layout) .orders-section {
+        background:#fff !important; border:1px solid #e5e9ed !important; color:#17212b !important;
+      }
+      body:has(.admin-layout) .orders-section .table-card {
+        background:#fff !important; border-color:#e5e9ed !important;
+      }
+      body:has(.admin-layout) .orders-section .pagination {
+        background:#fafbfc !important; border-top:1px solid #e5e9ed !important; color:#65727e !important;
+      }
+      body:has(.admin-layout) .order-payment {
+        display:inline-flex; padding:5px 9px; border:1px solid #e5e9ed; border-radius:999px;
+        background:#f1f4f6; color:#34414a !important; font-weight:700;
+      }
+      body:has(.admin-layout) .order-payment.paid { background:#effaf5; border-color:#b7e4d2; color:#067647 !important; }
+      body:has(.admin-layout) .order-payment.failed { background:#fff5f4; border-color:#f3c7c4; color:#b42318 !important; }
+      body:has(.admin-layout) .order-contact {
+        display:inline-flex; align-items:center; justify-content:center; padding:7px 10px;
+        border:1px solid #b7e4d2; border-radius:7px; background:#effaf5; color:#067647 !important;
+        font-weight:700; text-decoration:none;
+      }
+      html[data-theme="dark"] body:has(.admin-layout) .orders-section {
+        background:#1a211d !important; border-color:#344039 !important; color:#edf2ef !important;
+      }
+      html[data-theme="dark"] body:has(.admin-layout) .orders-section .table-card {
+        background:#151b17 !important; border-color:#344039 !important;
+      }
+      html[data-theme="dark"] body:has(.admin-layout) .orders-section .pagination {
+        background:#151b17 !important; border-top:1px solid #344039 !important; color:#a5b0a9 !important;
+      }
+      html[data-theme="dark"] body:has(.admin-layout) .order-payment {
+        border-color:#48574e; background:#252e29; color:#e4ece7 !important;
+      }
+      html[data-theme="dark"] body:has(.admin-layout) .order-payment.paid { background:#173126; border-color:#28523f; color:#83d7b4 !important; }
+      html[data-theme="dark"] body:has(.admin-layout) .order-payment.failed { background:#351d20; border-color:#623338; color:#ffb0b4 !important; }
+      html[data-theme="dark"] body:has(.admin-layout) .order-contact {
+        border-color:#28523f; background:#14251e; color:#83d7b4 !important;
+      }
+      html[data-theme="dark"] body:has(.admin-layout) .orders-section .heading p { color:#a5b0a9 !important; }
 </style>
   </head>
   <body>
