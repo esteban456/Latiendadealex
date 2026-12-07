@@ -11,10 +11,10 @@
     gif: 'image/gif',
     avif: 'image/avif',
   };
-  const MAX_ZIP_BYTES = 1024 * 1024 * 1024;
+  const MAX_ZIP_BYTES = 4 * 1024 * 1024 * 1024;
   const MAX_ENTRIES = 10000;
   const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
-  const MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024;
+  const MAX_TOTAL_BYTES = 4 * 1024 * 1024 * 1024;
   const EOCD_SIGNATURE = 0x06054b50;
   const CENTRAL_SIGNATURE = 0x02014b50;
   const LOCAL_SIGNATURE = 0x04034b50;
@@ -75,7 +75,7 @@
   async function extractImages(file) {
     if (!isZip(file)) throw new Error('Selecciona un archivo .zip.');
     if (file.size > MAX_ZIP_BYTES) {
-      throw new Error('El ZIP supera 1 GiB. Divide las carpetas en varios archivos ZIP.');
+      throw new Error('El ZIP supera 4 GiB. Divide las carpetas en varios archivos ZIP.');
     }
 
     const tailStart = Math.max(0, file.size - 22 - 0xffff);
