@@ -474,7 +474,7 @@
   });
   $('#bulk-zip-part')?.addEventListener('change', (event) => {
     if (state.busy) return;
-    state.selectedPart = Number(event.target.value) === 2 ? 2 : 1;
+    state.selectedPart = Math.max(1, Math.min(Number(event.target.value) || 1, state.partStats.length));
     state.rows = state.allRows.filter((row) => row.part === state.selectedPart);
     render();
     setNotice(`Elegiste la Parte ${state.selectedPart} de ${state.partStats.length}. ${state.rows.length} fotos están en esta parte.`, 'success');
