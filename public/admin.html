@@ -7,6 +7,7 @@
     <meta name="description" content="Panel privado de administración de La Tienda de Alex." />
     <meta name="robots" content="noindex,nofollow" />
     <link rel="icon" href="icon.png" />
+    <script>try{if(localStorage.getItem('alx.theme')==='dark')document.documentElement.dataset.theme='dark'}catch{}</script>
     <style>
       :root { color-scheme: light; --ink: #17212b; --muted: #65727e; --line: #e5e9ed; --brand: #ed6c30; --canvas: #f4f6f8; --green: #0b815a; }
       * { box-sizing: border-box; }
@@ -111,11 +112,58 @@
 .admin-filter-field { display:grid; gap:7px; color:#293a42; font-weight:750; font-size:.83rem; }
 .admin-filter-field select { width:100%; min-height:46px; }
 @media(max-width:650px){.admin-filters{grid-template-columns:1fr}}
-</style></head>
+</style><style>
+      html[data-theme="dark"] { color-scheme:dark; --ink:#edf2ef; --muted:#a5b0a9; --line:#344039; --brand:#e45d63; --canvas:#101512; --green:#62c59d; }
+      html[data-theme="dark"] body { background:#101512; color:#edf2ef; }
+      .topbar, .admin-sidebar { background:#fff !important; color:var(--ink); }
+      .admin-side-nav a { color:var(--ink); }
+      .sidebar-caption, .sidebar-foot { color:var(--muted); }
+      .admin-theme-toggle span { font-size:1.1rem; line-height:1; }
+      html[data-theme="dark"] .topbar { background:#0b0f0d !important; border-color:#303a34; }
+      html[data-theme="dark"] .admin-sidebar { background:#151b17 !important; border-color:#344039 !important; color:#edf2ef; }
+      html[data-theme="dark"] .admin-side-nav a { color:#c8d0ca; }
+      html[data-theme="dark"] .admin-side-nav a.active { color:#ff9196; background:#352023; }
+      html[data-theme="dark"] .sidebar-caption, html[data-theme="dark"] .sidebar-foot { color:#a5b0a9; }
+      html[data-theme="dark"] .modal { background:rgba(0,0,0,.72) !important; }
+      html[data-theme="dark"] .admin-stat { background:#1a211d !important; border-color:#344039 !important; color:#edf2ef; }
+      html[data-theme="dark"] .brand, html[data-theme="dark"] .top-actions a { color:#edf2ef; }
+      html[data-theme="dark"] .login-card, html[data-theme="dark"] .table-card, html[data-theme="dark"] .modal-card,
+      html[data-theme="dark"] .admin-primary-actions, html[data-theme="dark"] .image-gallery-panel { background:#1a211d !important; border-color:#344039 !important; color:#edf2ef; }
+      html[data-theme="dark"] .admin-tools-disclosure, html[data-theme="dark"] .admin-filters { background:#151b17 !important; border-color:#344039 !important; color:#edf2ef; }
+      html[data-theme="dark"] .admin-tools-disclosure summary, html[data-theme="dark"] .admin-search-label,
+      html[data-theme="dark"] .admin-filter-field, html[data-theme="dark"] .heading p,
+      html[data-theme="dark"] .subtle, html[data-theme="dark"] .count, html[data-theme="dark"] .pagination { color:#a5b0a9 !important; }
+      html[data-theme="dark"] th { color:#bac4bd; background:#151b17; border-color:#2b352e; }
+      html[data-theme="dark"] td { border-color:#2b352e; }
+      html[data-theme="dark"] td small { color:#a5b0a9; }
+      html[data-theme="dark"] .field input, html[data-theme="dark"] .field textarea, html[data-theme="dark"] .field select,
+      html[data-theme="dark"] .search, html[data-theme="dark"] .admin-filter-field select {
+        color:#edf2ef !important; background:#202923 !important; border-color:#3b4740 !important;
+      }
+      html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color:#8f9b93; }
+      html[data-theme="dark"] .button.secondary, html[data-theme="dark"] .small-button, html[data-theme="dark"] .close,
+      html[data-theme="dark"] .upload-label, html[data-theme="dark"] .image-gallery-item button {
+        color:#edf2ef !important; background:#202923 !important; border-color:#3b4740 !important;
+      }
+      html[data-theme="dark"] .button.danger { color:#ff9b9f; background:#351d20; border-color:#623338; }
+      html[data-theme="dark"] .notice { color:#83d7b4; background:#14251e; border-color:#28523f; }
+      html[data-theme="dark"] .notice.error { color:#ff9b9f; background:#2b191b; border-color:#623338; }
+      html[data-theme="dark"] .danger-text { color:#ff8a8f; }
+      html[data-theme="dark"] .success-text { color:#73d6aa; }
+      html[data-theme="dark"] .product-thumb, html[data-theme="dark"] .image-preview,
+      html[data-theme="dark"] .image-gallery-item, html[data-theme="dark"] .image-gallery-item > img {
+        background-color:#202923; border-color:#3b4740;
+      }
+      html[data-theme="dark"] .image-row.drag-active { background:#352023; }
+      html[data-theme="dark"] .admin-theme-toggle { color:#edf2ef !important; }
+      .admin-theme-toggle { white-space:nowrap; }
+      @media(max-width:600px){ .top-actions { gap:7px; flex-wrap:wrap; justify-content:end; } .admin-theme-toggle { min-height:38px; padding:7px 10px; font-size:.82rem; } }
+    </style>
+  </head>
   <body>
     <header class="topbar">
       <a class="brand" href="index.html"><img src="icon.png" alt="" /> LA TIENDA DE ALEX <span class="subtle">/ Admin</span></a>
-      <div class="top-actions"><a class="subtle" href="index.html">Ver tienda</a><button class="button secondary" id="logout-button" hidden>Cerrar sesión</button></div>
+      <div class="top-actions"><button class="button secondary admin-theme-toggle" id="admin-theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false"><span aria-hidden="true">◐</span> Tema oscuro</button><a class="subtle" href="index.html">Ver tienda</a><button class="button secondary" id="logout-button" hidden>Cerrar sesión</button></div>
     </header>
 
     <main id="admin-login-view" class="login-shell">
@@ -268,7 +316,7 @@
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261207-zip-parts" defer></script>
-    <script src="assets/js/admin.js?v=20261204-template-overlay2" defer></script>
+    <script src="assets/js/admin.js?v=20261207-admin-theme" defer></script>
     <script src="assets/js/bulk-products.js?v=20261202-no-stock" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261207-zip-parts" defer></script>
 
