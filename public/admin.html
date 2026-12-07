@@ -222,7 +222,7 @@
       </section>
       <details class="admin-tools-disclosure"><summary>Más opciones para administrar productos</summary><section class="admin-tools" aria-label="Herramientas del catálogo">
         <button id="export-csv" class="button secondary" type="button">Exportar resultados CSV</button>
-        <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
+        <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="export-images-zip" class="button secondary" type="button">Descargar fotos por SKU (ZIP)</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
         <button id="reclassify-categories" class="button secondary" type="button">Reparar catálogos y subcatálogos</button>
       </section></details>
       <section class="table-card">
@@ -314,9 +314,9 @@
         </form>
       </section>
     </div>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>\n    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261207-zip-parts" defer></script>
-    <script src="assets/js/admin.js?v=20261207-admin-theme" defer></script>
+    <script src="assets/js/admin.js?v=20261207-sku-images-zip" defer></script>
     <script src="assets/js/bulk-products.js?v=20261202-no-stock" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261207-zip-parts" defer></script>
 
