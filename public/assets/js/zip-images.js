@@ -66,7 +66,14 @@
     const images = [];
     let totalBytes = 0;
     let offset = centralOffset;
-    let encrypted = 0;
+    const stats = {
+      supportedImageEntries: 0,
+      skippedUnsupported: 0,
+      skippedPerImageLimit: 0,
+      skippedTotalLimit: 0,
+      encrypted: 0,
+      foldersWithImages: new Set(),
+    };
 
     for (let index = 0; index < totalEntries; index += 1) {
       if (offset + 46 > buffer.byteLength) break;
@@ -85,13 +92,15 @@
 
       if (!name || name.endsWith('/') || name.startsWith('__MACOSX/')) continue;
       if (/(^|\/)\./.test(name)) continue;
-      if (flags & 1) { encrypted += 1; continue; } // archivo cifrado
+      if (flags & 1) { stats.encrypted += 1; continue; } // archivo cifrado
 
       const extension = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
       const type = IMAGE_TYPES[extension];
-      if (!type) continue;
-      if (uncompressedSize > MAX_IMAGE_BYTES) continue;
-      if (totalBytes + uncompressedSize > MAX_TOTAL_BYTES) break;
+      if (!type) { stats.skippedUnsupported += 1; continue; }
+      stats.supportedImageEntries += 1;
+      stats.foldersWithImages.add(parentFolder(name));
+      if (uncompressedSize > MAX_IMAGE_BYTES) { stats.skippedPerImageLimit += 1; continue; }
+      if (totalBytes + uncompressedSize > MAX_TOTAL_BYTES) { stats.skippedTotalLimit += 1; continue; }
       if (compressedSize === 0) continue;
       if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localOffset === 0xffffffff) continue;
       if (localOffset + 30 > buffer.byteLength) continue;
@@ -115,10 +124,17 @@
       images.push(image);
     }
 
-    if (!images.length && encrypted) {
+    if (!images.length && stats.encrypted) {
       throw new Error('El ZIP está protegido con contraseña. Quítale la contraseña e inténtalo de nuevo.');
     }
 
+    images.stats = {
+      ...stats,
+      foldersWithImages: stats.foldersWithImages.size,
+      totalBytes,
+      maxTotalBytes: MAX_TOTAL_BYTES,
+      maxImageBytes: MAX_IMAGE_BYTES,
+    };
     return images;
   }
 
