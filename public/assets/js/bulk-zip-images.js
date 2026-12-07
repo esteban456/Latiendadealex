@@ -500,7 +500,7 @@
           assigned += 1;
         } else if (row.uploadedUrl) {
           row.status = 'ready';
-          row.message = 'Subida; falta asignar';
+          row.message = 'Subida a ImageKit, pero todavía no asignada al producto. Reintenta para guardarla.';
         }
       }
       const cleanup = saved.cleanup || {};
