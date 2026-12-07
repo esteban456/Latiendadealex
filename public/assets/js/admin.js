@@ -1,6 +1,26 @@
 const $ = (selector) => document.querySelector(selector);
 const categoryOptions = ['Navidad'];
 const state = { csrf: '', offset: 0, limit: 50, total: 0, search: '', category: '', subcategory: '', filter: '', categories: [], subcategories: [], uploadingImage: false };
+const adminThemeToggle = $('#admin-theme-toggle');
+let adminTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+function paintAdminTheme() {
+  const dark = adminTheme === 'dark';
+  document.documentElement.dataset.theme = adminTheme;
+  if (!adminThemeToggle) return;
+  adminThemeToggle.innerHTML = dark
+    ? '<span aria-hidden="true">☀</span> Tema claro'
+    : '<span aria-hidden="true">◐</span> Tema oscuro';
+  adminThemeToggle.setAttribute('aria-label', `Cambiar a tema ${dark ? 'claro' : 'oscuro'}`);
+  adminThemeToggle.setAttribute('aria-pressed', String(dark));
+  adminThemeToggle.title = `Cambiar a tema ${dark ? 'claro' : 'oscuro'}`;
+}
+paintAdminTheme();
+adminThemeToggle?.addEventListener('click', () => {
+  adminTheme = adminTheme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('alx.theme', adminTheme); } catch { /* almacenamiento bloqueado */ }
+  paintAdminTheme();
+});
+
 const catalogSubcategories = {
   'Tu TV!': ['TELEVISORES', 'Decodificadores y ONN para tu TV!', 'Base Televisor', 'MONITORES'],
   Smartwatch: ['REDMI', 'XIAOMI', 'APPLE WATCH', 'HUAWEI', 'KALLEY', 'SMARTWATCH'],
