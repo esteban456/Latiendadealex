@@ -160,7 +160,12 @@
     setNotice('Leyendo el ZIP…');
     try {
       let images = await window.AlxZip.extractImages(file);
-      if (!images.length) throw new Error('El ZIP no contiene imágenes compatibles (JPG, PNG, WebP, GIF o AVIF).');
+      const extractionStats = images.stats || {};
+      if (!images.length) {
+        if (extractionStats.skippedTotalLimit) throw new Error('El ZIP supera los 120 MB descomprimidos y no quedó ninguna imagen dentro del límite. Divídelo en varios ZIP más pequeños.');
+        if (extractionStats.skippedPerImageLimit) throw new Error('Las imágenes del ZIP superan el máximo de 15 MB por foto. Redúcelas o conviértelas a WebP e inténtalo de nuevo.');
+        throw new Error('El ZIP no contiene imágenes compatibles (JPG, PNG, WebP, GIF o AVIF).');
+      }
       const recortado = images.length > MAX_BATCH;
       if (recortado) images = images.slice(0, MAX_BATCH);
 
@@ -168,7 +173,9 @@
       const data = await request('/api/admin/products/codes');
       const index = buildIndex(data.products || []);
       const rows = images.map((image) => {
-        const code = normalizeCode(image.folderCode);
+        const pathParts = String(image.archivePath || image.name).replace(/\\/g, '/').split('/').filter(Boolean);
+        const folderCodes = pathParts.slice(0, -1).reverse().map(normalizeCode);
+        const code = folderCodes.find((candidate) => index.has(candidate)) || normalizeCode(image.folderCode);
         const matches = [...new Map((index.get(code) || []).map((product) => [product.id, product])).values()];
         const row = {
           file: image,
@@ -211,6 +218,14 @@
       const listas = rows.filter((row) => row.status === 'matched').length;
       if (recortado) {
         setNotice(`El ZIP tiene más de ${MAX_BATCH} imágenes; solo se procesarán las primeras ${MAX_BATCH}. Listas: ${listas}.`, 'error');
+      } else if (extractionStats.skippedTotalLimit) {
+        setNotice(`El ZIP llegó al límite de 120 MB descomprimidos: se detectaron ${extractionStats.supportedImageEntries} fotos en ${extractionStats.foldersWithImages} carpetas, pero solo ${images.length} quedaron listas. Divide las carpetas restantes en otro ZIP para importar todo.`, 'error');
+      } else if (extractionStats.skippedPerImageLimit || extractionStats.skippedUnsupported) {
+        const details = [
+          extractionStats.skippedPerImageLimit ? `${extractionStats.skippedPerImageLimit} fotos superan 15 MB` : '',
+          extractionStats.skippedUnsupported ? `${extractionStats.skippedUnsupported} archivos no son JPG, PNG, WebP, GIF o AVIF` : '',
+        ].filter(Boolean).join('; ');
+        setNotice(`Se detectaron ${images.length} imágenes utilizables. Se omitieron archivos: ${details}.`, 'error');
       } else if (!listas) {
         setNotice('Ninguna carpeta coincide con el SKU de un producto. Revisa que cada imagen esté dentro de una carpeta nombrada con el SKU.', 'error');
       } else {
