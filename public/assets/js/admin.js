@@ -240,6 +240,8 @@ function showEditor(product = null) {
   $('#edit-title').textContent = product ? 'Editar producto' : 'Agregar producto';
   $('#field-name').value = product?.name || '';
   $('#field-brand').value = product?.brand || '';
+  const brandOptions = [...new Set([...state.subcategories, ...Object.values(catalogSubcategories).flat()])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
+  $('#brand-options').innerHTML = brandOptions.map((name) => '<option value="' + escapeHtml(name) + '"></option>').join('');
   const contado = product?.variants?.find((variant) => /contado/i.test(variant.label)) || product?.variants?.find((variant) => /precio único/i.test(variant.label));
   const credito = product?.variants?.find((variant) => /cr[eé]dito/i.test(variant.label));
   $('#field-cost').value = product?.cost || contado?.price || product?.price || '';
