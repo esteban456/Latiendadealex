@@ -44,6 +44,8 @@
 
   function statusLabel(row) {
     if (row.status === 'matched') return 'Lista';
+    if (row.status === 'validating') return 'Validando…';
+    if (row.status === 'skipped') return 'Omitida';
     if (row.status === 'uploading') return 'Subiendo…';
     if (row.status === 'uploaded') return 'Subida';
     if (row.status === 'ready') return 'Falta asignar';
@@ -56,7 +58,7 @@
   }
 
   function statusClass(status) {
-    if (status === 'saved') return 'success-text';
+    if (['saved', 'skipped'].includes(status)) return 'success-text';
     if (['unmatched', 'ambiguous', 'full', 'error'].includes(status)) return 'danger-text';
     return '';
   }
@@ -241,6 +243,8 @@
           status: 'unmatched',
           message: '',
           uploadedUrl: '',
+          importKey: image.crc32 != null ? Number(image.crc32).toString(16).padStart(8, '0') + '-' + image.size : '',
+          existingUrl: '',
         };
         if (!matches.length) {
           row.status = 'unmatched';
@@ -250,15 +254,30 @@
         } else {
           row.product = matches[0];
           row.status = 'matched';
-          const previousImageCount = Number(row.product.imageCount || 0);
-          if (previousImageCount > 0) row.message = `Al importar reemplaza ${previousImageCount} foto(s)`;
+          const existingIndex = row.importKey ? (row.product.importKeys || []).indexOf(row.importKey) : -1;
+          if (existingIndex >= 0) {
+            row.status = 'skipped';
+            row.existingUrl = row.product.images?.[existingIndex] || (existingIndex === 0 ? row.product.image : '') || '';
+            row.message = 'Esta imagen ya estaba cargada; se omitirá.';
+          } else if (Number(row.product.imageCount || 0) > 0) {
+            row.message = 'Se omitirán las fotos repetidas y las nuevas reemplazarán las anteriores.';
+          }
         }
         return row;
       });
 
       const usados = new Map();
+      const clavesPorProducto = new Map();
       for (const row of rows) {
         if (row.status !== 'matched') continue;
+        const seenKeys = clavesPorProducto.get(row.product.id) || new Set();
+        if (row.importKey && seenKeys.has(row.importKey)) {
+          row.status = 'skipped';
+          row.message = 'Imagen repetida dentro del ZIP; se omitirá.';
+          continue;
+        }
+        if (row.importKey) seenKeys.add(row.importKey);
+        clavesPorProducto.set(row.product.id, seenKeys);
         const usadosProducto = usados.get(row.product.id) || 0;
         if (usadosProducto >= MAX_IMAGES) {
           row.status = 'full';
@@ -274,6 +293,7 @@
       state.rows = state.allRows.filter((row) => row.part === state.selectedPart);
       render();
       const listas = rows.filter((row) => row.status === 'matched').length;
+      const omitidas = rows.filter((row) => row.status === 'skipped').length;
       const partesResumen = state.partStats.map((part, index) => `Parte ${index + 1}: ${part.rows} fotos (${formatPartSize(part.bytes)})`).join(' · ');
       if (extractionStats.skippedTotalLimit) {
         setNotice(`El ZIP llegó al límite de 4 GiB descomprimidos: se detectaron ${extractionStats.supportedImageEntries} fotos en ${extractionStats.foldersWithImages} carpetas, pero solo ${images.length} quedaron listas. ${partesResumen}.`, 'error');
@@ -283,8 +303,10 @@
           extractionStats.skippedUnsupported ? `${extractionStats.skippedUnsupported} archivos no son JPG, PNG, WebP, GIF o AVIF` : '',
         ].filter(Boolean).join('; ');
         setNotice(`Se detectaron ${images.length} imágenes utilizables. Se omitieron archivos: ${details}. ${partesResumen}.`, 'error');
+      } else if (!listas && omitidas === rows.length) {
+        setNotice('No hay imágenes nuevas que subir: ' + omitidas + ' ya estaban cargadas y se omitieron.', 'success');
       } else if (!listas) {
-        setNotice('Ninguna carpeta coincide con el SKU de un producto. Revisa que cada imagen esté dentro de una carpeta nombrada con el SKU.', 'error');
+        setNotice('No hay imágenes nuevas listas. ' + omitidas + ' ya estaban cargadas; revisa las coincidencias y errores de la tabla.', 'error');
       } else {
         setNotice(`ZIP listo. ${partesResumen}. Elige una parte e impórtalas en orden.`, 'success');
       }
@@ -380,7 +402,8 @@
     if (state.busy) return;
     const rows = state.rows.filter((row) => ['matched', 'ready', 'uploaded'].includes(row.status));
     if (!rows.length) {
-      setNotice('No hay imágenes coincidentes para asignar.', 'error');
+      const skipped = state.rows.filter((row) => row.status === 'skipped').length;
+      setNotice(skipped ? 'Estas ' + skipped + ' imágenes ya estaban cargadas; no se volvieron a procesar.' : 'No hay imágenes coincidentes para asignar.', skipped ? 'success' : 'error');
       return;
     }
     state.busy = true;
@@ -408,16 +431,10 @@
         uploadAuth = uploadAuth.map((item) => ({ ...item, publicKey: authData.publicKey, folder: authData.folder }));
       }
       let authIndex = 0;
-      const grouped = new Map();
       let failed = 0;
 
       for (const row of rows) {
-        if (row.uploadedUrl) {
-          const entry = grouped.get(row.product.id) || { id: row.product.id, images: [] };
-          entry.images.push(row.uploadedUrl);
-          grouped.set(row.product.id, entry);
-          continue;
-        }
+        if (row.uploadedUrl) continue;
         row.status = 'uploading';
         renderRow(row);
         try {
@@ -430,9 +447,7 @@
           row.uploadedUrl = uploaded.image;
           row.url = uploaded.image;
           row.status = 'uploaded';
-          const entry = grouped.get(row.product.id) || { id: row.product.id, images: [] };
-          entry.images.push(row.uploadedUrl);
-          grouped.set(row.product.id, entry);
+          // La lista se reconstruye en el orden del ZIP al terminar las subidas.
         } catch (error) {
           row.url = PREVIEW_PLACEHOLDER;
           row.status = 'error';
@@ -442,6 +457,19 @@
         renderRow(row);
       }
 
+      const uploadedProductIds = new Set(rows.filter((row) => row.uploadedUrl).map((row) => row.product.id));
+      const grouped = new Map();
+      for (const row of state.rows) {
+        if (!uploadedProductIds.has(row.product?.id)) continue;
+        const imageUrl = row.uploadedUrl || (row.status === 'skipped' ? row.existingUrl : '');
+        if (!imageUrl) continue;
+        const entry = grouped.get(row.product.id) || { id: row.product.id, images: [], importKeys: [] };
+        if (!entry.images.includes(imageUrl)) {
+          entry.images.push(imageUrl);
+          entry.importKeys.push(row.importKey || '');
+        }
+        grouped.set(row.product.id, entry);
+      }
       if (!grouped.size) throw new Error(failed ? 'No se pudo subir ninguna imagen.' : 'No hay imágenes para asignar.');
       setNotice('Asignando las imágenes a cada producto…');
       const saved = await request('/api/admin/products/images', {
