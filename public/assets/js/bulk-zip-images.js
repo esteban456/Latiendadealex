@@ -9,6 +9,7 @@
 
   const MAX_IMAGES = 4;
   const MAX_BATCH = 500;
+  const PREVIEW_PLACEHOLDER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" rx="8" fill="#f1f3f5"/><path d="M12 15h24v18H12z" fill="none" stroke="#89939d" stroke-width="2"/><circle cx="19" cy="21" r="2" fill="#89939d"/><path d="m13 30 8-7 5 4 4-3 5 6" fill="none" stroke="#89939d" stroke-width="2"/></svg>');
   const state = {
     rows: [],
     busy: false,
@@ -119,7 +120,7 @@
 
   function reset() {
     for (const row of state.rows) {
-      if (row.url) URL.revokeObjectURL(row.url);
+      if (row.url?.startsWith('blob:')) URL.revokeObjectURL(row.url);
     }
     state.rows = [];
     state.busy = false;
@@ -162,7 +163,7 @@
       let images = await window.AlxZip.extractImages(file);
       const extractionStats = images.stats || {};
       if (!images.length) {
-        if (extractionStats.skippedTotalLimit) throw new Error('El ZIP supera los 120 MB descomprimidos y no quedó ninguna imagen dentro del límite. Divídelo en varios ZIP más pequeños.');
+        if (extractionStats.skippedTotalLimit) throw new Error('El ZIP supera los 2 GiB descomprimidos y no quedó ninguna imagen dentro del límite. Divídelo en varios ZIP más pequeños.');
         if (extractionStats.skippedPerImageLimit) throw new Error('Las imágenes del ZIP superan el máximo de 15 MB por foto. Redúcelas o conviértelas a WebP e inténtalo de nuevo.');
         throw new Error('El ZIP no contiene imágenes compatibles (JPG, PNG, WebP, GIF o AVIF).');
       }
@@ -180,7 +181,7 @@
         const row = {
           file: image,
           archivePath: image.archivePath || image.name,
-          url: URL.createObjectURL(image),
+          url: PREVIEW_PLACEHOLDER,
           code,
           product: null,
           status: 'unmatched',
@@ -219,7 +220,7 @@
       if (recortado) {
         setNotice(`El ZIP tiene más de ${MAX_BATCH} imágenes; solo se procesarán las primeras ${MAX_BATCH}. Listas: ${listas}.`, 'error');
       } else if (extractionStats.skippedTotalLimit) {
-        setNotice(`El ZIP llegó al límite de 120 MB descomprimidos: se detectaron ${extractionStats.supportedImageEntries} fotos en ${extractionStats.foldersWithImages} carpetas, pero solo ${images.length} quedaron listas. Divide las carpetas restantes en otro ZIP para importar todo.`, 'error');
+        setNotice(`El ZIP llegó al límite de 2 GiB descomprimidos: se detectaron ${extractionStats.supportedImageEntries} fotos en ${extractionStats.foldersWithImages} carpetas, pero solo ${images.length} quedaron listas. Divide las carpetas restantes en otro ZIP para importar todo.`, 'error');
       } else if (extractionStats.skippedPerImageLimit || extractionStats.skippedUnsupported) {
         const details = [
           extractionStats.skippedPerImageLimit ? `${extractionStats.skippedPerImageLimit} fotos superan 15 MB` : '',
@@ -329,7 +330,8 @@
         row.status = 'uploading';
         renderRow(row);
         try {
-          const dataUrl = await composeImage(row.file);
+          const sourceFile = typeof row.file.read === 'function' ? await row.file.read() : row.file;
+          const dataUrl = await composeImage(sourceFile);
           if (row.url.startsWith('blob:')) URL.revokeObjectURL(row.url);
           row.url = dataUrl;
           renderRow(row);
@@ -341,7 +343,7 @@
           entry.images.push(row.uploadedUrl);
           grouped.set(row.product.id, entry);
         } catch (error) {
-          row.url = URL.createObjectURL(row.file);
+          row.url = PREVIEW_PLACEHOLDER;
           row.status = 'error';
           row.message = error.message || 'No se pudo subir.';
           failed += 1;
