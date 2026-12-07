@@ -239,6 +239,33 @@
         background:#1a211d !important; border:1px solid #344039 !important; color:#a5b0a9 !important;
       }
       html[data-theme="dark"] body:has(.admin-layout) .count strong { color:#edf2ef !important; }
+
+      html:not([data-theme="dark"]) body:has(#admin-login-view) {
+        background:#f4f6f8 !important; color:#17212b !important; color-scheme:light;
+      }
+      html:not([data-theme="dark"]) body:has(#admin-login-view) #admin-login-view { background:#f4f6f8 !important; }
+      html:not([data-theme="dark"]) body:has(#admin-login-view) #admin-login-view .login-card {
+        background:#fff !important; border-color:#e5e9ed !important; color:#17212b !important;
+      }
+      html:not([data-theme="dark"]) body:has(#admin-login-view) #admin-login-view :is(h1,p,label) { color:#17212b !important; }
+      html[data-theme="dark"] body:has(#admin-login-view) {
+        background:#101512 !important; color:#edf2ef !important; color-scheme:dark;
+      }
+      html[data-theme="dark"] body:has(#admin-login-view) #admin-login-view { background:#101512 !important; }
+      html[data-theme="dark"] body:has(#admin-login-view) #admin-login-view .login-card {
+        background:#1a211d !important; border-color:#344039 !important; color:#edf2ef !important;
+      }
+      html[data-theme="dark"] body:has(#admin-login-view) #admin-login-view :is(h1,p,label) { color:#edf2ef !important; }
+      html:not([data-theme="dark"]) body:has(#admin-login-view) #admin-login-view input:-webkit-autofill,
+      html:not([data-theme="dark"]) body:has(#admin-login-view) #admin-login-view input:-webkit-autofill:hover,
+      html:not([data-theme="dark"]) body:has(#admin-login-view) #admin-login-view input:-webkit-autofill:focus {
+        -webkit-box-shadow:0 0 0 1000px #fff inset !important; -webkit-text-fill-color:#17212b !important; caret-color:#17212b;
+      }
+      html[data-theme="dark"] body:has(#admin-login-view) #admin-login-view input:-webkit-autofill,
+      html[data-theme="dark"] body:has(#admin-login-view) #admin-login-view input:-webkit-autofill:hover,
+      html[data-theme="dark"] body:has(#admin-login-view) #admin-login-view input:-webkit-autofill:focus {
+        -webkit-box-shadow:0 0 0 1000px #202923 inset !important; -webkit-text-fill-color:#edf2ef !important; caret-color:#edf2ef;
+      }
 </style>
   </head>
   <body>
