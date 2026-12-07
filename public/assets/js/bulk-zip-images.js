@@ -341,18 +341,35 @@
     return dataUrl;
   }
 
-  async function uploadDataUrl(dataUrl, csrf) {
+  async function uploadDirectToImageKit(dataUrl, auth) {
+    const image = await fetch(dataUrl).then((response) => response.blob());
+    if (!image.size) throw new Error('La imagen preparada quedó vacía.');
+    const fileName = 'producto-' + crypto.randomUUID() + '.webp';
+    const form = new FormData();
+    form.set('file', image, fileName);
+    form.set('fileName', fileName);
+    form.set('folder', auth.folder);
+    form.set('useUniqueFileName', 'true');
+    form.set('publicKey', auth.publicKey);
+    form.set('token', auth.token);
+    form.set('expire', String(auth.expire));
+    form.set('signature', auth.signature);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 45_000);
+    const timer = setTimeout(() => controller.abort(), 120_000);
     try {
-      return await request('/api/admin/upload', {
+      const response = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataUrl, csrf }),
+        body: form,
         signal: controller.signal,
       });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.url) {
+        throw new Error(result.message || ('ImageKit respondió HTTP ' + response.status + '.'));
+      }
+      return { image: result.url };
     } catch (error) {
-      if (error.name === 'AbortError') throw new Error('La subida tardó más de 45 segundos.');
+      if (error.name === 'AbortError') throw new Error('La subida directa a ImageKit tardó más de 2 minutos.');
+      if (error instanceof TypeError) throw new Error('No se pudo conectar con ImageKit desde el navegador.');
       throw error;
     } finally {
       clearTimeout(timer);
@@ -375,6 +392,22 @@
         throw new Error('La sesión expiró. Recarga el panel e inicia sesión de nuevo.');
       }
       const csrf = session.csrf;
+      const pendingRows = rows.filter((row) => !row.uploadedUrl);
+      let uploadAuth = [];
+      if (pendingRows.length) {
+        setNotice('Solicitando autorización segura para subir directamente a ImageKit…');
+        const authData = await request('/api/admin/upload-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ csrf, count: pendingRows.length }),
+        });
+        uploadAuth = authData.uploads || [];
+        if (uploadAuth.length !== pendingRows.length || !authData.publicKey) {
+          throw new Error('No se recibió autorización completa de ImageKit. Revisa las variables IMAGEKIT_PUBLIC_KEY y IMAGEKIT_PRIVATE_KEY en Cloudflare.');
+        }
+        uploadAuth = uploadAuth.map((item) => ({ ...item, publicKey: authData.publicKey, folder: authData.folder }));
+      }
+      let authIndex = 0;
       const grouped = new Map();
       let failed = 0;
 
@@ -393,7 +426,7 @@
           if (row.url.startsWith('blob:')) URL.revokeObjectURL(row.url);
           row.url = dataUrl;
           renderRow(row);
-          const uploaded = await uploadDataUrl(dataUrl, csrf);
+          const uploaded = await uploadDirectToImageKit(dataUrl, uploadAuth[authIndex++]);
           row.uploadedUrl = uploaded.image;
           row.url = uploaded.image;
           row.status = 'uploaded';
