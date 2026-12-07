@@ -221,6 +221,24 @@
       html[data-theme="dark"] body:has(.admin-layout) .status-dot { background:#62c59d !important; }
       html[data-theme="dark"] body:has(.admin-layout) .button:not(.secondary):not(.danger) { color:#fff !important; }
       html[data-theme="dark"] body:has(.admin-layout) :is(.orders-section,.product-section,.admin-main) { color:#edf2ef !important; }
+
+      body:has(.admin-layout) .product-section {
+        background:#fff !important; border-color:#e5e9ed !important; color:#17212b !important;
+      }
+      body:has(.admin-layout) .product-section :is(h1,h2,h3,p,label) { color:#17212b !important; }
+      body:has(.admin-layout) .count {
+        background:#fff !important; border:1px solid #e5e9ed !important; color:#65727e !important;
+      }
+      body:has(.admin-layout) .count strong { color:#17212b !important; }
+      html[data-theme="dark"] body:has(.admin-layout) .product-section {
+        background:#1a211d !important; border-color:#344039 !important; color:#edf2ef !important;
+      }
+      html[data-theme="dark"] body:has(.admin-layout) .product-section :is(h1,h2,h3,p,label) { color:#edf2ef !important; }
+      html[data-theme="dark"] body:has(.admin-layout) .product-section :is(.section-kicker,.subtle) { color:#a5b0a9 !important; }
+      html[data-theme="dark"] body:has(.admin-layout) .count {
+        background:#1a211d !important; border:1px solid #344039 !important; color:#a5b0a9 !important;
+      }
+      html[data-theme="dark"] body:has(.admin-layout) .count strong { color:#edf2ef !important; }
 </style>
   </head>
   <body>
