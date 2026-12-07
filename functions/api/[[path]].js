@@ -437,6 +437,14 @@ async function adminApi(request, url, env) {
       return json({ error: 'No se pudieron consultar los códigos de productos.', detail: String(error?.message || error).slice(0, 240) }, 500);
     }
   }
+  if (request.method === 'POST' && url.pathname === '/api/admin/categories') {
+    try { return await adminCreateCategory(env.DB, body); }
+    catch (error) { console.error('adminCreateCategory error:', error); return json({ error: 'No se pudo crear el catálogo. ' + String(error?.message || error).slice(0, 180) }, 500); }
+  }
+  if (request.method === 'POST' && url.pathname === '/api/admin/subcategories') {
+    try { return await adminCreateSubcategory(env.DB, body); }
+    catch (error) { console.error('adminCreateSubcategory error:', error); return json({ error: 'No se pudo crear el subcatálogo. ' + String(error?.message || error).slice(0, 180) }, 500); }
+  }
   if (request.method === 'POST' && url.pathname === '/api/admin/categories/reclassify') {
     try { return await reclassifyStoredProducts(env.DB); }
     catch (error) { console.error('reclassify categories error:', error); return json({ error: 'No se pudieron clasificar las categorías. ' + String(error?.message || error).slice(0, 220) }, 500); }
@@ -490,6 +498,45 @@ async function adminApi(request, url, env) {
   return json({ error: 'Ruta de administración no encontrada.' }, 404);
 }
 
+async function adminCreateCategory(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const name = clean(body.name, 100);
+  if (!name) return json({ error: 'Escribe el nombre del catálogo.' }, 400);
+  const row = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
+  let catalog = {};
+  try { catalog = row?.data ? JSON.parse(row.data) : {}; } catch { catalog = {}; }
+  const categories = Array.isArray(catalog.categories) ? catalog.categories : [];
+  const existing = categories.find((item) => normalize(item?.name) === normalize(name));
+  if (!existing) categories.push({ name });
+  catalog.categories = categories;
+  catalog.subcategories = catalog.subcategories && typeof catalog.subcategories === 'object' ? catalog.subcategories : {};
+  await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").bind(JSON.stringify(catalog)).run();
+  return json({ ok: true, categories: catalog.categories, subcategoryMap: catalog.subcategories, name: existing?.name || name });
+}
+
+async function adminCreateSubcategory(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const categoryName = clean(body.category, 100);
+  const name = clean(body.name, 100);
+  if (!categoryName || !name) return json({ error: 'Elige un catálogo y escribe el nombre del subcatálogo.' }, 400);
+  const row = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
+  let catalog = {};
+  try { catalog = row?.data ? JSON.parse(row.data) : {}; } catch { catalog = {}; }
+  const categories = Array.isArray(catalog.categories) ? catalog.categories : [];
+  const parent = categories.find((item) => normalize(item?.name) === normalize(categoryName));
+  if (!parent) return json({ error: 'Ese catálogo no existe. Créalo primero.' }, 404);
+  const map = catalog.subcategories && typeof catalog.subcategories === 'object' ? catalog.subcategories : {};
+  const key = parent.name;
+  const values = Array.isArray(map[key]) ? map[key] : [];
+  const existing = values.find((item) => normalize(item) === normalize(name));
+  if (!existing) values.push(name);
+  map[key] = values;
+  catalog.categories = categories;
+  catalog.subcategories = map;
+  await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").bind(JSON.stringify(catalog)).run();
+  return json({ ok: true, categories, subcategoryMap: map, category: key, name: existing || name });
+}
+
 async function adminList(db, url, env) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const allProducts = (await db.prepare('SELECT data FROM products').all()).results.map((row) => normalizeAvailability(JSON.parse(row.data)));
@@ -532,7 +579,7 @@ async function adminList(db, url, env) {
   const meta = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
   const catalog = meta?.data ? JSON.parse(meta.data) : { categories: [] };
   const subcategories = [...new Set(allProducts.map((product) => product.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-  return json({ products: products.slice(offset, offset + limit).map((product) => withImageKit(product, env)), total: products.length, offset, limit, categories: catalog.categories || [], subcategories, summary });
+  return json({ products: products.slice(offset, offset + limit).map((product) => withImageKit(product, env)), total: products.length, offset, limit, categories: catalog.categories || [], subcategories, subcategoryMap: catalog.subcategories || {}, summary });
 }
 
 function normalizeMatchCode(value) {
