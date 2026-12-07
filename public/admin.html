@@ -200,7 +200,28 @@
         .top-actions { gap:7px; flex-wrap:wrap; justify-content:end; }
         .admin-theme-toggle { min-height:38px; padding:7px 10px; font-size:.82rem; }
       }
-    </style>
+    
+      /* Componentes adicionales del panel, aislados de los estilos generales de la tienda. */
+      body:has(.admin-layout) :is(h1,h2,h3,h4) { color:#17212b !important; }
+      body:has(.admin-layout) :is(.admin-stat,.order-tools) {
+        background:#fff !important; border-color:#e5e9ed !important; color:#17212b !important;
+      }
+      body:has(.admin-layout) .admin-stat > * { color:#17212b !important; }
+      body:has(.admin-layout) :is(.sidebar-caption,.sidebar-foot,.side-icon) { color:#65727e !important; }
+      body:has(.admin-layout) .orders-shortcut a { color:#a84421 !important; }
+      body:has(.admin-layout) .status-dot { background:#0b815a !important; }
+      body:has(.admin-layout) .button:not(.secondary):not(.danger) { color:#fff !important; }
+      html[data-theme="dark"] body:has(.admin-layout) :is(h1,h2,h3,h4) { color:#edf2ef !important; }
+      html[data-theme="dark"] body:has(.admin-layout) :is(.admin-stat,.order-tools) {
+        background:#1a211d !important; border-color:#344039 !important; color:#edf2ef !important;
+      }
+      html[data-theme="dark"] body:has(.admin-layout) .admin-stat > * { color:#edf2ef !important; }
+      html[data-theme="dark"] body:has(.admin-layout) :is(.sidebar-caption,.sidebar-foot,.side-icon) { color:#a5b0a9 !important; }
+      html[data-theme="dark"] body:has(.admin-layout) .orders-shortcut a { color:#ffb0b4 !important; }
+      html[data-theme="dark"] body:has(.admin-layout) .status-dot { background:#62c59d !important; }
+      html[data-theme="dark"] body:has(.admin-layout) .button:not(.secondary):not(.danger) { color:#fff !important; }
+      html[data-theme="dark"] body:has(.admin-layout) :is(.orders-section,.product-section,.admin-main) { color:#edf2ef !important; }
+</style>
   </head>
   <body>
     <header class="topbar">
