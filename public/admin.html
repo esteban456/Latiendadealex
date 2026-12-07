@@ -385,6 +385,7 @@
         <button id="export-csv" class="button secondary" type="button">Exportar resultados CSV</button>
         <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
         <button id="reclassify-categories" class="button secondary" type="button">Reparar catálogos y subcatálogos</button>
+        <button id="imagekit-settings-open" class="button secondary" type="button">Configurar ImageKit</button>
       </section></details>
       <section class="table-card">
         <div id="empty-state" class="empty" hidden>No se encontraron productos.</div>
@@ -449,6 +450,18 @@
       </section>
     </div>
 
+    <div id="imagekit-settings-modal" class="modal" hidden>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="imagekit-settings-title">
+        <header class="modal-heading"><h2 id="imagekit-settings-title">Configurar imágenes</h2><button id="imagekit-settings-close" class="close" type="button" aria-label="Cerrar">×</button></header>
+        <p class="subtle">Pega aquí la clave pública de ImageKit (empieza por <code>public_</code>). Se guardará en la base de datos de la tienda. La clave privada debe permanecer en Cloudflare como secreto.</p>
+        <div id="imagekit-settings-notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <form id="imagekit-settings-form">
+          <div class="field"><label for="imagekit-public-key">Clave pública de ImageKit</label><input id="imagekit-public-key" type="text" autocomplete="off" spellcheck="false" required placeholder="public_…" /></div>
+          <div class="form-actions"><button id="imagekit-settings-cancel" class="button secondary" type="button">Cancelar</button><button id="imagekit-settings-save" class="button" type="submit">Guardar clave pública</button></div>
+        </form>
+      </section>
+    </div>
+
     <div id="taxonomy-modal" class="modal" hidden>
       <section class="modal-card taxonomy-card" role="dialog" aria-modal="true" aria-labelledby="taxonomy-title">
         <header class="modal-heading"><h2 id="taxonomy-title">Administrar categorías</h2><button id="taxonomy-close" class="close" type="button" aria-label="Cerrar">×</button></header>
@@ -497,7 +510,7 @@
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261207-large-zip" defer></script>
-    <script src="assets/js/admin.js?v=20261207-taxonomy" defer></script>
+    <script src="assets/js/admin.js?v=20261207-imagekit-admin" defer></script>
     <script src="assets/js/bulk-products.js?v=20261202-no-stock" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261207-imagekit-direct" defer></script>
 
