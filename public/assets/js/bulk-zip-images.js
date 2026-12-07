@@ -8,7 +8,8 @@
   if (!modal) return;
 
   const MAX_IMAGES = 4;
-  const MAX_PART_BYTES = 256 * 1024 * 1024;\n  const MAX_PART_IMAGES = 200;
+  const MAX_PART_BYTES = 256 * 1024 * 1024;
+  const MAX_PART_IMAGES = 200;
   const PREVIEW_PLACEHOLDER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" rx="8" fill="#f1f3f5"/><path d="M12 15h24v18H12z" fill="none" stroke="#89939d" stroke-width="2"/><circle cx="19" cy="21" r="2" fill="#89939d"/><path d="m13 30 8-7 5 4 4-3 5 6" fill="none" stroke="#89939d" stroke-width="2"/></svg>');
   const state = {
     rows: [],
