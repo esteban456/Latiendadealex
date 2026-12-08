@@ -460,10 +460,12 @@ async function adminApi(request, url, env) {
   if (request.method === 'POST' && url.pathname === '/api/admin/orders/payment-status') return adminUpdateOrderPaymentStatus(env.DB, body);
   if (request.method === 'DELETE' && url.pathname === '/api/admin/orders/delete') return adminDeleteOrder(env, body);
   if (request.method === 'DELETE' && url.pathname === '/api/admin/orders/all') {
+    if (!env.DB) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
     if (body.confirm !== 'DELETE_ALL_ORDERS') return json({ error: 'Confirmación inválida.' }, 400);
     const cleanupWarning = await deleteAllPaymentProofFiles(env);
+    if (cleanupWarning) return json({ error: 'No se borraron los pedidos porque no se pudieron eliminar todos los comprobantes de ImageKit. ' + cleanupWarning }, 502);
     const result = await env.DB.prepare('DELETE FROM orders').run();
-    return json({ ok: true, deleted: Number(result.meta?.changes || 0), cleanupWarning });
+    return json({ ok: true, deleted: Number(result.meta?.changes || 0) });
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/products/bulk') {
     try {
@@ -666,24 +668,31 @@ async function adminDeleteOrder(env, body) {
   if (!id) return json({ error: 'Falta el número del pedido.' }, 400);
   const row = await db.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
   if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
-  let cleanupWarning = '';
-  const fileId = JSON.parse(row.data).payment?.proofFileId;
-  if (fileId) cleanupWarning = await deletePaymentProofFile(env, fileId);
-  await db.prepare('DELETE FROM orders WHERE id = ?').bind(id).run();
-  return json({ ok: true, id, cleanupWarning });
+  const order = JSON.parse(row.data);
+  const payment = order.payment || {};
+  if (payment.proofUrl && !payment.proofFileId) {
+    return json({ error: 'No se borró el pedido porque no tiene guardado el identificador de su captura en ImageKit.' }, 409);
+  }
+  if (payment.proofFileId) {
+    const cleanupError = await deletePaymentProofFile(env, payment.proofFileId);
+    if (cleanupError) return json({ error: 'No se borró el pedido; primero debe eliminarse su captura. ' + cleanupError }, 502);
+  }
+  const result = await db.prepare('DELETE FROM orders WHERE id = ?').bind(id).run();
+  if (!Number(result.meta?.changes || 0)) return json({ error: 'No se pudo borrar el pedido de la base de datos.' }, 500);
+  return json({ ok: true, id, proofDeleted: Boolean(payment.proofFileId) });
 }
 
 async function deletePaymentProofFile(env, fileId) {
-  if (!env.PAYMENT_IMAGEKIT_PRIVATE_KEY) return 'El pedido se borró, pero su captura podría seguir en ImageKit: falta PAYMENT_IMAGEKIT_PRIVATE_KEY.';
+  if (!env.PAYMENT_IMAGEKIT_PRIVATE_KEY) return 'Falta PAYMENT_IMAGEKIT_PRIVATE_KEY en Cloudflare.';
   try {
     const response = await fetch('https://api.imagekit.io/v1/files/' + encodeURIComponent(fileId), {
       method: 'DELETE', headers: { Authorization: 'Basic ' + btoa(env.PAYMENT_IMAGEKIT_PRIVATE_KEY + ':') },
     });
     if (response.ok || response.status === 404) return '';
     const data = await response.json().catch(() => ({}));
-    return 'El pedido se borró, pero no se pudo eliminar su captura de ImageKit: ' + (data.message || 'error HTTP ' + response.status);
+    return 'ImageKit respondió HTTP ' + response.status + (data.message ? ': ' + data.message : '.');
   } catch {
-    return 'El pedido se borró, pero no se pudo conectar con ImageKit para borrar su captura.';
+    return 'No se pudo conectar con ImageKit.';
   }
 }
 
