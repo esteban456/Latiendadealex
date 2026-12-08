@@ -227,7 +227,7 @@ async function loadOrders() {
       <td class="order-customer"><strong>${escapeHtml(customer.name || 'Cliente')}</strong><small>${escapeHtml(customer.email || '')}</small><small>${escapeHtml([customer.address, customer.city].filter(Boolean).join(', '))}</small></td>
       <td class="order-lines">${escapeHtml(lines || 'Sin detalle')}<small>${(order.lines || []).reduce((sum, line) => sum + Number(line.qty || 0), 0)} unidad(es)</small></td>
       <td><strong>${formatMoney(order.total)}</strong></td>
-      <td><span class="order-payment ${paymentStatus === 'pagado' ? 'paid' : ['fallido', 'rechazado'].includes(paymentStatus) ? 'failed' : ''}">${escapeHtml(paymentLabels[paymentStatus] || paymentStatus)}</span><small>${proofLink}</small>${proofActions ? `<div style="display:grid;gap:5px;margin-top:6px">${proofActions}</div>` : ''}</td>
+      <td><span class="order-payment ${paymentStatus === 'pagado' ? 'paid' : ['fallido', 'rechazado', 'comprobante_rechazado'].includes(paymentStatus) ? 'failed' : ''}">${escapeHtml(paymentLabels[paymentStatus] || paymentStatus)}</span><small>${proofLink}</small>${proofActions ? `<div style="display:grid;gap:5px;margin-top:6px">${proofActions}</div>` : ''}</td>
       <td><select class="order-status-select" data-order-status="${escapeHtml(order.id)}" aria-label="Estado de entrega para ${escapeHtml(order.id)}">${options}</select></td>
       <td>${whatsappPhone ? `<a class="order-contact" href="https://wa.me/${whatsappPhone}?text=${message}" target="_blank" rel="noopener">WhatsApp</a>` : '<span class="subtle">Sin teléfono</span>'}</td>
       <td><button class="small-button danger-text" type="button" data-order-delete="${escapeHtml(order.id)}">Borrar</button></td>
@@ -600,7 +600,7 @@ $('#delete-all-orders').addEventListener('click', async () => {
     const result = await request('/api/admin/orders/all', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'DELETE_ALL_ORDERS', csrf: state.csrf }) });
     ordersState.offset = 0;
     await loadOrders();
-    notice('Se eliminaron ' + Number(result.deleted || 0).toLocaleString('es-CO') + ' pedidos.', 'success');
+    notice(result.cleanupWarning || ('Se eliminaron ' + Number(result.deleted || 0).toLocaleString('es-CO') + ' pedidos.'), result.cleanupWarning ? 'error' : 'success');
   } catch (error) { notice(error.message, 'error'); }
   finally { button.disabled = false; }
 });
@@ -616,7 +616,7 @@ $('#order-rows').addEventListener('click', async (event) => {
     try {
       await request('/api/admin/orders/delete', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, csrf: state.csrf }) });
       await loadOrders();
-      notice('Pedido eliminado.', 'success');
+      notice(result.cleanupWarning || 'Pedido eliminado.', result.cleanupWarning ? 'error' : 'success');
     } catch (error) { notice(error.message, 'error'); deleteButton.disabled = false; }
     return;
   }
