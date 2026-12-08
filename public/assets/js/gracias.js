@@ -46,7 +46,7 @@ const STATUS_COPY = {
     title: 'Comprobante recibido',
     lead: 'La tienda revisará la captura y te avisará cuando el pago quede confirmado.',
   },
-  rechazado: {
+  comprobante_rechazado: {
     icon: '⚠️',
     title: 'Necesitamos otra captura',
     lead: 'El comprobante no se pudo validar. Revisa el mensaje de la tienda y vuelve a enviar una captura legible.',
@@ -123,7 +123,6 @@ async function submitPaymentProof(event, orderId, proofToken) {
 
     form.hidden = true;
     message.textContent = 'Comprobante enviado. La tienda revisará la captura antes de confirmar el pago.';
-    try { sessionStorage.removeItem('alx.orderProof.' + orderId); } catch { /* almacenamiento desactivado */ }
   } catch (error) {
     message.textContent = error.message || 'No se pudo enviar el comprobante.';
     button.disabled = false;
@@ -174,7 +173,7 @@ async function main() {
     sessionStorage.removeItem('alx.lastOrder');
 
     if (!isDemo) {
-      const copyKey = order.paymentStatus === 'pendiente_comprobante' || order.paymentStatus === 'comprobante_enviado' || order.paymentStatus === 'rechazado'
+      const copyKey = order.paymentStatus === 'pendiente_comprobante' || order.paymentStatus === 'comprobante_enviado' || order.paymentStatus === 'comprobante_rechazado'
         ? order.paymentStatus
         : order.status;
       const copy = STATUS_COPY[copyKey] || STATUS_COPY.pendiente;
