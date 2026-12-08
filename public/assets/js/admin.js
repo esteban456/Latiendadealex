@@ -591,7 +591,6 @@ $('#orders-next').addEventListener('click', () => {
   loadOrders().catch((error) => notice(error.message, 'error'));
 });
 $('#delete-all-orders').addEventListener('click', async () => {
-  if (!ordersState.total) return notice('No hay pedidos para borrar.', 'error');
   if (!confirm('Se eliminarán todos los pedidos registrados. Esta acción no se puede deshacer. ¿Continuar?')) return;
   if (!confirm('Confirmación final: borrar todos los pedidos y comprobantes asociados del panel.')) return;
   const button = $('#delete-all-orders');
@@ -614,7 +613,7 @@ $('#order-rows').addEventListener('click', async (event) => {
     if (!confirm('¿Borrar el pedido ' + id + '? Esta acción no se puede deshacer.')) return;
     deleteButton.disabled = true;
     try {
-      await request('/api/admin/orders/delete', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, csrf: state.csrf }) });
+      const result = await request('/api/admin/orders/delete', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, csrf: state.csrf }) });
       await loadOrders();
       notice(result.cleanupWarning || 'Pedido eliminado.', result.cleanupWarning ? 'error' : 'success');
     } catch (error) { notice(error.message, 'error'); deleteButton.disabled = false; }
