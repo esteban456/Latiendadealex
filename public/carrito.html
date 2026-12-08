@@ -26,7 +26,7 @@
     <div class="topbar">
       <div class="wrap">
         <span>🚚 Envíos a todo Colombia</span>
-        <span>💳 Hasta <b>12 cuotas</b> con Mercado Pago</span>
+        <span>💳 Pago verificado con comprobante</span>
         <span>🛡️ Garantía en todos los productos</span>
       </div>
     </div>
@@ -101,12 +101,13 @@
                 <textarea id="c-notes" name="notes" rows="3" placeholder="Ej: llamar antes de entregar, referencia, horario..."></textarea>
               </div>
 
-              <p class="muted" style="font-size: 0.85rem">
-                Al pagar seras redirigido alCheckout seguro de Mercado Pago (tarjetas, PSE, Nequi y hasta 12 cuotas). No
-                almacenamos los datos de tu tarjeta.
-              </p>
+              <div class="panel" style="margin:.5rem 0;padding:1rem">
+                <strong>Pago por transferencia y captura</strong>
+                <p class="muted" data-payment-instructions style="margin:.4rem 0">Solicita a la tienda los datos de pago por WhatsApp.</p>
+                <p class="muted" style="font-size:.85rem;margin:0">Después de crear el pedido podrás adjuntar una captura de la confirmación. La tienda revisará el comprobante antes de confirmar el pago.</p>
+              </div>
               <p data-checkout-error style="color: var(--danger); font-size: 0.9rem" hidden></p>
-              <button class="btn btn-accent btn-block" type="submit" data-pay>Pagar con Mercado Pago</button>
+              <button class="btn btn-accent btn-block" type="submit" data-pay>Crear pedido y enviar comprobante</button>
             </form>
           </div>
         </div>
