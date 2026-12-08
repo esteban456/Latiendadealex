@@ -203,7 +203,7 @@ async function loadOrders() {
   $('#orders-total').textContent = Number(data.summary?.total || 0).toLocaleString('es-CO');
   $('#orders-paid').textContent = Number(data.summary?.paid || 0).toLocaleString('es-CO');
   $('#orders-pending').textContent = Number(data.summary?.pending || 0).toLocaleString('es-CO');
-  const paymentLabels = { pendiente: 'Pendiente de comprobante', pendiente_comprobante: 'Falta comprobante', comprobante_enviado: 'Comprobante por revisar', pagado: 'Pagado', rechazado: 'Comprobante rechazado', fallido: 'Fallido', demo: 'Prueba' };
+  const paymentLabels = { pendiente: 'Pendiente de comprobante', pendiente_comprobante: 'Falta comprobante', comprobante_enviado: 'Comprobante por revisar', comprobante_rechazado: 'Captura rechazada', pagado: 'Pagado', rechazado: 'Pago rechazado', fallido: 'Fallido', demo: 'Prueba' };
   const fulfillmentOptions = [
     ['pendiente', 'Por preparar'], ['preparando', 'Preparando'], ['enviado', 'Enviado'], ['entregado', 'Entregado'], ['cancelado', 'Cancelado'],
   ];
