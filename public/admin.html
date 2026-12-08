@@ -397,7 +397,7 @@
       </section>
       </div>
       <section class="orders-section" aria-labelledby="orders-title">
-        <div class="heading orders-heading"><div><h1 id="orders-title">Pedidos y compras</h1><p>Consulta las compras, revisa la entrega y contacta al cliente.</p></div><button id="refresh-orders" class="button secondary" type="button">Actualizar pedidos</button></div>
+        <div class="heading orders-heading"><div><h1 id="orders-title">Pedidos y compras</h1><p>Revisa los comprobantes, confirma pagos y gestiona entregas.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="refresh-orders" class="button secondary" type="button">Actualizar pedidos</button><button id="delete-all-orders" class="button danger" type="button">Borrar todos los pedidos</button></div></div>
         <div class="admin-stats order-stats" aria-label="Resumen de pedidos">
           <article class="admin-stat"><span>Compras registradas</span><strong id="orders-total">0</strong></article>
           <article class="admin-stat"><span>Pagadas</span><strong id="orders-paid">0</strong></article>
@@ -410,7 +410,7 @@
         <section class="table-card">
           <div id="orders-empty" class="empty" hidden>Aún no hay compras registradas.</div>
           <div class="table-scroll"><table id="orders-table">
-            <thead><tr><th>Pedido</th><th>Cliente y entrega</th><th>Productos</th><th>Total</th><th>Pago</th><th>Preparación</th><th>Contacto</th></tr></thead>
+            <thead><tr><th>Pedido</th><th>Cliente y entrega</th><th>Productos</th><th>Total</th><th>Pago</th><th>Preparación</th><th>Contacto</th><th>Acciones</th></tr></thead>
             <tbody id="order-rows"></tbody>
           </table></div>
           <footer class="pagination"><span id="orders-page-label">0 pedidos</span><div><button id="orders-prev" class="small-button">Anterior</button><button id="orders-next" class="small-button">Siguiente</button></div></footer>
@@ -510,7 +510,7 @@
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261207-crc" defer></script>
-    <script src="assets/js/admin.js?v=20261207-imagekit-admin" defer></script>
+    <script src="assets/js/admin.js?v=20261208-orders-proof" defer></script>
     <script src="assets/js/bulk-products.js?v=20261202-no-stock" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261207-atomic-retry2" defer></script>
 
