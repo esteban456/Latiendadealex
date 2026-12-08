@@ -697,7 +697,7 @@ async function deletePaymentProofFile(env, fileId) {
 }
 
 async function deleteAllPaymentProofFiles(env) {
-  if (!env.PAYMENT_IMAGEKIT_PRIVATE_KEY) return 'Los pedidos se borraron, pero las capturas podrían seguir en ImageKit: falta PAYMENT_IMAGEKIT_PRIVATE_KEY.';
+  if (!env.PAYMENT_IMAGEKIT_PRIVATE_KEY) return 'No se pudo completar la limpieza de comprobantes de ImageKit: las capturas podrían seguir en ImageKit: falta PAYMENT_IMAGEKIT_PRIVATE_KEY.';
   const folder = '/' + String(env.PAYMENT_IMAGEKIT_FOLDER || '/Comprobantes').replace(/^\/+|\/+$/g, '');
   const authorization = 'Basic ' + btoa(env.PAYMENT_IMAGEKIT_PRIVATE_KEY + ':');
   const fileIds = [];
@@ -712,7 +712,7 @@ async function deleteAllPaymentProofFiles(env) {
       url.searchParams.set('skip', String(skip));
       const response = await fetch(url, { headers: { Authorization: authorization } });
       const assets = await response.json().catch(() => []);
-      if (!response.ok || !Array.isArray(assets)) return 'Los pedidos se borraron, pero no se pudieron limpiar las capturas de ImageKit.';
+      if (!response.ok || !Array.isArray(assets)) return 'No se pudo completar la limpieza de comprobantes de ImageKit: no se pudieron limpiar las capturas de ImageKit.';
       fileIds.push(...assets.filter((asset) => asset?.fileId).map((asset) => asset.fileId));
       if (assets.length < 1000) break;
       skip += assets.length;
@@ -723,11 +723,11 @@ async function deleteAllPaymentProofFiles(env) {
         headers: { Authorization: authorization, 'Content-Type': 'application/json' },
         body: JSON.stringify({ fileIds: fileIds.slice(index, index + 1000) }),
       });
-      if (!response.ok) return 'Los pedidos se borraron, pero algunas capturas no se pudieron eliminar de ImageKit.';
+      if (!response.ok) return 'No se pudo completar la limpieza de comprobantes de ImageKit: algunas capturas no se pudieron eliminar de ImageKit.';
     }
     return '';
   } catch {
-    return 'Los pedidos se borraron, pero no se pudo conectar con ImageKit para limpiar sus capturas.';
+    return 'No se pudo completar la limpieza de comprobantes de ImageKit: no se pudo conectar con ImageKit para limpiar sus capturas.';
   }
 }
 
