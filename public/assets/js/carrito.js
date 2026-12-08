@@ -175,7 +175,6 @@ async function submit(event, form, config) {
     errorNode.hidden = false;
     payButton.disabled = false;
     payButton.textContent = 'Crear pedido y enviar comprobante';
-    if (!config?.paymentReady) toast('Modo demo: no se cobro nada real', '');
   }
 }
 
