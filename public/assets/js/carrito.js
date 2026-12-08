@@ -154,7 +154,7 @@ async function submit(event, form, config) {
     if (data.manualPayment && data.orderId && data.proofToken) {
       try {
         sessionStorage.setItem('alx.lastOrder', data.orderId);
-        sessionStorage.setItem('alx.orderProof.' + data.orderId, data.proofToken);
+        localStorage.setItem('alx.orderProof.' + data.orderId, data.proofToken);
       } catch {
         location.href = `gracias.html?order=${encodeURIComponent(data.orderId)}#proof=${encodeURIComponent(data.proofToken)}`;
         return;
