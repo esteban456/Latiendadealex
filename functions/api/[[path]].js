@@ -676,7 +676,8 @@ async function adminUpdateOrderPaymentStatus(db, body) {
   if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
   const order = JSON.parse(row.data);
   if (paymentStatus === 'pagado' && !order.payment?.proofUrl) return json({ error: 'El pedido todavía no tiene comprobante.' }, 409);
-  order.payment = { ...(order.payment || {}), provider: order.payment?.provider || 'manual', status: paymentStatus, verifiedAt: paymentStatus === 'pagado' ? new Date().toISOString() : null };
+  const storedPaymentStatus = paymentStatus === 'rechazado' ? 'comprobante_rechazado' : 'pagado';
+  order.payment = { ...(order.payment || {}), provider: order.payment?.provider || 'manual', status: storedPaymentStatus, verifiedAt: paymentStatus === 'pagado' ? new Date().toISOString() : null };
   order.status = paymentStatus === 'pagado' ? 'pagado' : 'pendiente';
   await db.prepare('UPDATE orders SET status = ?, data = ? WHERE id = ?').bind(order.status, JSON.stringify(order), id).run();
   return json({ ok: true, order });
@@ -1159,7 +1160,7 @@ async function paymentProofAuth(request, env) {
   const body = await readJson(request, 20_000);
   const authorized = await authorizedProofOrder(env.DB, body.orderId, body.proofToken);
   if (authorized.error) return authorized.error;
-  if (authorized.order.payment?.proofUrl && authorized.order.payment?.status !== 'rechazado') {
+  if (authorized.order.payment?.proofUrl && authorized.order.payment?.status !== 'comprobante_rechazado') {
     return json({ error: 'Ya recibimos un comprobante para este pedido.' }, 409);
   }
   const token = crypto.randomUUID();
@@ -1436,7 +1437,7 @@ async function verifyPaymentSignature(request, url, secret) {
 }
 
 function publicOrder(order) {
-  return { id: order.id, status: order.status, total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => line), paymentStatus: order.payment?.status || null, paymentProofSubmitted: Boolean(order.payment?.proofUrl) };
+  return { id: order.id, status: order.status, total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => line), paymentStatus: order.payment?.status || null, paymentProofSubmitted: Boolean(order.payment?.proofUrl) && order.payment?.status !== 'comprobante_rechazado' };
 }
 function storeConfig(env) { return { name: env.STORE_NAME || 'La Tienda de Alex', whatsapp: env.STORE_WHATSAPP || '573124885850', email: env.STORE_EMAIL || '', address: env.STORE_ADDRESS || '', paymentInstructions: env.PAYMENT_INSTRUCTIONS || 'Solicita a la tienda los datos de pago por WhatsApp antes de realizar la transferencia.', freeShippingFrom: Number(env.FREE_SHIPPING_FROM ?? 300000), shippingFlat: Number(env.SHIPPING_FLAT ?? 25000) }; }
 async function readJson(request, maxBytes = 1_000_000) {
