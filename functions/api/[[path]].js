@@ -42,6 +42,8 @@ export async function onRequest(context) {
     if (url.pathname.startsWith('/api/admin/')) return await adminApi(request, url, env);
 
     if (route === 'POST /api/checkout') return checkout(request, env);
+    if (route === 'POST /api/payment-proof/auth') return paymentProofAuth(request, env);
+    if (route === 'POST /api/payment-proof/attach') return attachPaymentProof(request, env);
     if (route === 'POST /api/webhook') return webhook(request, url, env);
     if (route === 'POST /api/lead') return saveLead(request, env);
     if (route === 'GET /api/order') return getOrder(url, env);
@@ -455,6 +457,13 @@ async function adminApi(request, url, env) {
   }
   if (request.method === 'GET' && url.pathname === '/api/admin/orders') return adminListOrders(env.DB, url);
   if (request.method === 'POST' && url.pathname === '/api/admin/orders/status') return adminUpdateOrderStatus(env.DB, body);
+  if (request.method === 'POST' && url.pathname === '/api/admin/orders/payment-status') return adminUpdateOrderPaymentStatus(env.DB, body);
+  if (request.method === 'DELETE' && url.pathname === '/api/admin/orders/delete') return adminDeleteOrder(env.DB, body);
+  if (request.method === 'DELETE' && url.pathname === '/api/admin/orders/all') {
+    if (body.confirm !== 'DELETE_ALL_ORDERS') return json({ error: 'Confirmación inválida.' }, 400);
+    const result = await env.DB.prepare('DELETE FROM orders').run();
+    return json({ ok: true, deleted: Number(result.meta?.changes || 0) });
+  }
   if (request.method === 'POST' && url.pathname === '/api/admin/products/bulk') {
     try {
       return await adminBulkSave(env.DB, body);
@@ -647,6 +656,30 @@ async function adminListOrders(db, url) {
     total: Number(countRow?.total || 0), offset, limit,
     summary: { total: Object.values(counts).reduce((sum, value) => sum + value, 0), paid: counts.pagado || 0, pending: counts.pendiente || 0 },
   });
+}
+
+async function adminDeleteOrder(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const id = clean(body.id, 120);
+  if (!id) return json({ error: 'Falta el número del pedido.' }, 400);
+  const result = await db.prepare('DELETE FROM orders WHERE id = ?').bind(id).run();
+  if (!Number(result.meta?.changes || 0)) return json({ error: 'No se encontró el pedido.' }, 404);
+  return json({ ok: true, id });
+}
+
+async function adminUpdateOrderPaymentStatus(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const id = clean(body.id, 120);
+  const paymentStatus = String(body.paymentStatus || '');
+  if (!id || !['pagado', 'rechazado'].includes(paymentStatus)) return json({ error: 'Estado de pago inválido.' }, 400);
+  const row = await db.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
+  if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
+  const order = JSON.parse(row.data);
+  if (paymentStatus === 'pagado' && !order.payment?.proofUrl) return json({ error: 'El pedido todavía no tiene comprobante.' }, 409);
+  order.payment = { ...(order.payment || {}), provider: order.payment?.provider || 'manual', status: paymentStatus, verifiedAt: paymentStatus === 'pagado' ? new Date().toISOString() : null };
+  order.status = paymentStatus === 'pagado' ? 'pagado' : 'pendiente';
+  await db.prepare('UPDATE orders SET status = ?, data = ? WHERE id = ?').bind(order.status, JSON.stringify(order), id).run();
+  return json({ ok: true, order });
 }
 
 async function adminUpdateOrderStatus(db, body) {
@@ -1082,7 +1115,7 @@ async function checkout(request, env) {
     lines.push({ product, variant, qty, unitPrice: variant.price || product.price });
   }
   const customer = { name: clean(raw.customer?.name, 120) || 'Cliente', email: clean(raw.customer?.email, 160), phone: clean(raw.customer?.phone, 40), city: clean(raw.customer?.city, 120), address: clean(raw.customer?.address, 200), notes: clean(raw.customer?.notes, 400) };
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customer.email)) return json({ error: 'Correo electrónico inválido.' }, 400);
+  if (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(customer.email)) return json({ error: 'Correo electrónico inválido.' }, 400);
   const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
   const freeShipping = Number(env.FREE_SHIPPING_FROM ?? 300000);
   const shipping = freeShipping > 0 && subtotal >= freeShipping ? 0 : Number(env.SHIPPING_FLAT ?? 25000);
@@ -1090,36 +1123,73 @@ async function checkout(request, env) {
     id: `ALX-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`,
     createdAt: new Date().toISOString(), status: 'pendiente', customer,
     lines: lines.map(({ product, variant, qty, unitPrice }) => ({ id: product.id, name: product.name, variant: variant.label, sku: variant.sku, qty, unitPrice, total: unitPrice * qty, image: product.image })),
-    subtotal, shipping, total: subtotal + shipping, currency: 'COP', payment: null,
+    subtotal, shipping, total: subtotal + shipping, currency: 'COP',
+    payment: { provider: 'manual', status: 'pendiente_comprobante', proofUrl: '', proofFileId: '' },
   };
-  if (!env.MP_ACCESS_TOKEN) {
-    order.status = 'demo';
-    await env.DB.prepare('INSERT INTO orders (id, status, data) VALUES (?, ?, ?)').bind(order.id, order.status, JSON.stringify(order)).run();
-    return json({ demo: true, orderId: order.id, order: publicOrder(order) });
-  }
-  const base = env.PUBLIC_URL || new URL(request.url).origin;
-  let phone = customer.phone.replace(/\D/g, '');
-  if (phone.startsWith('0')) phone = phone.slice(1);
-  if (phone.startsWith('57') && phone.length > 10) phone = phone.slice(2);
-  const parsedPhone = phone.length === 10 ? { area_code: phone.slice(0, 3), number: phone.slice(3) } : undefined;
-  const response = await fetch('https://api.mercadopago.com/checkout/preferences', {
-    method: 'POST', headers: { Authorization: `Bearer ${env.MP_ACCESS_TOKEN}`, 'Content-Type': 'application/json', 'X-Idempotency-Key': order.id },
-    body: JSON.stringify({
-      items: order.lines.map((line) => ({ title: line.name.slice(0, 60), description: String(line.variant || '').slice(0, 60), quantity: line.qty, unit_price: line.unitPrice, currency_id: 'COP' })),
-      payer: { name: customer.name, email: customer.email, phone: parsedPhone, address: customer.address ? { street_name: customer.address, city: customer.city || undefined } : undefined },
-      shipments: { cost: order.shipping, mode: 'not_specified' }, payment_methods: { installments: Number(env.MP_INSTALLMENTS || 12) },
-      external_reference: order.id, notification_url: `${base}/api/webhook`,
-      back_urls: { success: `${base}/gracias.html`, pending: `${base}/gracias.html`, failure: `${base}/carrito.html` },
-      auto_return: 'approved', metadata: { orderId: order.id },
-      statement_descriptor: String(env.STORE_NAME || 'TIENDA DE ALEX').replace(/[^\w\s]/g, '').trim().toUpperCase().slice(0, 22),
-    }),
-  });
-  if (!response.ok) return json({ error: 'Mercado Pago no respondió. Intenta de nuevo.' }, 502);
-  const preference = await response.json();
-  order.payment = { provider: 'mercadopago', preferenceId: preference.id, initPoint: preference.init_point, sandbox: preference.sandbox_init_point };
+  const proofToken = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  order.proofTokenHash = await hashPaymentProofToken(proofToken);
   await env.DB.prepare('INSERT INTO orders (id, status, data) VALUES (?, ?, ?)').bind(order.id, order.status, JSON.stringify(order)).run();
-  const sandbox = env.MP_SANDBOX !== 'false';
-  return json({ orderId: order.id, checkoutUrl: sandbox ? preference.sandbox_init_point || preference.init_point : preference.init_point, total: order.total });
+  return json({ manualPayment: true, orderId: order.id, proofToken, total: order.total });
+}
+
+async function hashPaymentProofToken(token) {
+  const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(String(token || '')));
+  return toBase64Url(new Uint8Array(bytes));
+}
+
+async function authorizedProofOrder(db, orderId, token) {
+  if (!db) return { error: json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503) };
+  const id = clean(orderId, 120);
+  if (!id || !token) return { error: json({ error: 'Falta el número del pedido o su código de seguridad.' }, 400) };
+  const row = await db.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
+  if (!row) return { error: json({ error: 'No se encontró el pedido.' }, 404) };
+  const order = JSON.parse(row.data);
+  if (!order.proofTokenHash || !constantTimeEqual(await hashPaymentProofToken(token), order.proofTokenHash)) {
+    return { error: json({ error: 'El enlace de comprobante no es válido. Contacta a la tienda.' }, 403) };
+  }
+  if (order.status === 'pagado') return { error: json({ error: 'Este pedido ya fue confirmado como pagado.' }, 409) };
+  return { id, row, order };
+}
+
+async function paymentProofAuth(request, env) {
+  if (!env.DB) return json({ error: 'No está disponible la base de datos de pedidos.' }, 503);
+  if (!env.PAYMENT_IMAGEKIT_PRIVATE_KEY || !env.PAYMENT_IMAGEKIT_PUBLIC_KEY) {
+    return json({ error: 'Faltan PAYMENT_IMAGEKIT_PUBLIC_KEY y PAYMENT_IMAGEKIT_PRIVATE_KEY en Cloudflare.' }, 503);
+  }
+  const body = await readJson(request, 20_000);
+  const authorized = await authorizedProofOrder(env.DB, body.orderId, body.proofToken);
+  if (authorized.error) return authorized.error;
+  if (authorized.order.payment?.proofUrl && authorized.order.payment?.status !== 'rechazado') {
+    return json({ error: 'Ya recibimos un comprobante para este pedido.' }, 409);
+  }
+  const token = crypto.randomUUID();
+  const expire = Math.floor(Date.now() / 1000) + 10 * 60;
+  const key = await crypto.subtle.importKey('raw', encoder.encode(env.PAYMENT_IMAGEKIT_PRIVATE_KEY), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const digest = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(token + expire)));
+  const signature = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return json({ publicKey: env.PAYMENT_IMAGEKIT_PUBLIC_KEY, folder: env.PAYMENT_IMAGEKIT_FOLDER || '/Comprobantes', token, expire, signature });
+}
+
+async function attachPaymentProof(request, env) {
+  if (!env.DB) return json({ error: 'No está disponible la base de datos de pedidos.' }, 503);
+  const body = await readJson(request, 20_000);
+  const authorized = await authorizedProofOrder(env.DB, body.orderId, body.proofToken);
+  if (authorized.error) return authorized.error;
+  const payment = authorized.order.payment || {};
+  if (payment.proofUrl && payment.status !== 'rechazado') return json({ error: 'Ya recibimos el comprobante de este pedido.' }, 409);
+  const fileUrl = clean(body.url, 2000);
+  const fileId = clean(body.fileId, 200);
+  const endpointValue = String(env.PAYMENT_IMAGEKIT_URL_ENDPOINT || '').replace(/\\/+$/, '');
+  if (!endpointValue || !fileUrl || !fileId) return json({ error: 'Configura PAYMENT_IMAGEKIT_URL_ENDPOINT y vuelve a enviar la captura.' }, 503);
+  let endpoint;
+  let uploaded;
+  try { endpoint = new URL(endpointValue); uploaded = new URL(fileUrl); } catch { return json({ error: 'El enlace de ImageKit no es válido.' }, 400); }
+  const folder = `/${String(env.PAYMENT_IMAGEKIT_FOLDER || '/Comprobantes').replace(/^\\/+|\\/+$/g, '')}/`;
+  const prefix = endpoint.pathname.replace(/\\/+$/, '') + folder;
+  if (uploaded.origin !== endpoint.origin || !uploaded.pathname.startsWith(prefix)) return json({ error: 'La captura no pertenece a la carpeta de comprobantes de ImageKit.' }, 400);
+  authorized.order.payment = { ...payment, provider: 'manual', status: 'comprobante_enviado', proofUrl: fileUrl, proofFileId: fileId, proofSubmittedAt: new Date().toISOString() };
+  await env.DB.prepare('UPDATE orders SET data = ? WHERE id = ?').bind(JSON.stringify(authorized.order), authorized.id).run();
+  return json({ ok: true, paymentStatus: 'comprobante_enviado' });
 }
 
 async function webhook(request, url, env) {
@@ -1366,9 +1436,9 @@ async function verifyPaymentSignature(request, url, secret) {
 }
 
 function publicOrder(order) {
-  return { id: order.id, status: order.status, total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => line), paymentStatus: order.payment?.status || null };
+  return { id: order.id, status: order.status, total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => line), paymentStatus: order.payment?.status || null, paymentProofSubmitted: Boolean(order.payment?.proofUrl) };
 }
-function storeConfig(env) { return { name: env.STORE_NAME || 'La Tienda de Alex', whatsapp: env.STORE_WHATSAPP || '573124885850', email: env.STORE_EMAIL || '', address: env.STORE_ADDRESS || '', freeShippingFrom: Number(env.FREE_SHIPPING_FROM ?? 300000), shippingFlat: Number(env.SHIPPING_FLAT ?? 25000) }; }
+function storeConfig(env) { return { name: env.STORE_NAME || 'La Tienda de Alex', whatsapp: env.STORE_WHATSAPP || '573124885850', email: env.STORE_EMAIL || '', address: env.STORE_ADDRESS || '', paymentInstructions: env.PAYMENT_INSTRUCTIONS || 'Solicita a la tienda los datos de pago por WhatsApp antes de realizar la transferencia.', freeShippingFrom: Number(env.FREE_SHIPPING_FROM ?? 300000), shippingFlat: Number(env.SHIPPING_FLAT ?? 25000) }; }
 async function readJson(request, maxBytes = 1_000_000) {
   const contentLength = Number(request.headers.get('content-length') || 0);
   if (contentLength > maxBytes) throw new Error('El archivo es demasiado grande.');
