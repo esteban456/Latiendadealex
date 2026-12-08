@@ -1171,7 +1171,7 @@ async function checkout(request, env) {
     lines.push({ product, variant, qty, unitPrice: variant.price || product.price });
   }
   const customer = { name: clean(raw.customer?.name, 120) || 'Cliente', email: clean(raw.customer?.email, 160), phone: clean(raw.customer?.phone, 40), city: clean(raw.customer?.city, 120), address: clean(raw.customer?.address, 200), notes: clean(raw.customer?.notes, 400) };
-  if (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(customer.email)) return json({ error: 'Correo electrónico inválido.' }, 400);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customer.email)) return json({ error: 'Correo electrónico inválido.' }, 400);
   const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
   const freeShipping = Number(env.FREE_SHIPPING_FROM ?? 300000);
   const shipping = freeShipping > 0 && subtotal >= freeShipping ? 0 : Number(env.SHIPPING_FLAT ?? 25000);
