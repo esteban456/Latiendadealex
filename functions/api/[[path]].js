@@ -458,11 +458,12 @@ async function adminApi(request, url, env) {
   if (request.method === 'GET' && url.pathname === '/api/admin/orders') return adminListOrders(env.DB, url);
   if (request.method === 'POST' && url.pathname === '/api/admin/orders/status') return adminUpdateOrderStatus(env.DB, body);
   if (request.method === 'POST' && url.pathname === '/api/admin/orders/payment-status') return adminUpdateOrderPaymentStatus(env.DB, body);
-  if (request.method === 'DELETE' && url.pathname === '/api/admin/orders/delete') return adminDeleteOrder(env.DB, body);
+  if (request.method === 'DELETE' && url.pathname === '/api/admin/orders/delete') return adminDeleteOrder(env, body);
   if (request.method === 'DELETE' && url.pathname === '/api/admin/orders/all') {
     if (body.confirm !== 'DELETE_ALL_ORDERS') return json({ error: 'Confirmación inválida.' }, 400);
+    const cleanupWarning = await deleteAllPaymentProofFiles(env);
     const result = await env.DB.prepare('DELETE FROM orders').run();
-    return json({ ok: true, deleted: Number(result.meta?.changes || 0) });
+    return json({ ok: true, deleted: Number(result.meta?.changes || 0), cleanupWarning });
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/products/bulk') {
     try {
@@ -658,13 +659,67 @@ async function adminListOrders(db, url) {
   });
 }
 
-async function adminDeleteOrder(db, body) {
+async function adminDeleteOrder(env, body) {
+  const db = env.DB;
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const id = clean(body.id, 120);
   if (!id) return json({ error: 'Falta el número del pedido.' }, 400);
-  const result = await db.prepare('DELETE FROM orders WHERE id = ?').bind(id).run();
-  if (!Number(result.meta?.changes || 0)) return json({ error: 'No se encontró el pedido.' }, 404);
-  return json({ ok: true, id });
+  const row = await db.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
+  if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
+  let cleanupWarning = '';
+  const fileId = JSON.parse(row.data).payment?.proofFileId;
+  if (fileId) cleanupWarning = await deletePaymentProofFile(env, fileId);
+  await db.prepare('DELETE FROM orders WHERE id = ?').bind(id).run();
+  return json({ ok: true, id, cleanupWarning });
+}
+
+async function deletePaymentProofFile(env, fileId) {
+  if (!env.PAYMENT_IMAGEKIT_PRIVATE_KEY) return 'El pedido se borró, pero su captura podría seguir en ImageKit: falta PAYMENT_IMAGEKIT_PRIVATE_KEY.';
+  try {
+    const response = await fetch('https://api.imagekit.io/v1/files/' + encodeURIComponent(fileId), {
+      method: 'DELETE', headers: { Authorization: 'Basic ' + btoa(env.PAYMENT_IMAGEKIT_PRIVATE_KEY + ':') },
+    });
+    if (response.ok || response.status === 404) return '';
+    const data = await response.json().catch(() => ({}));
+    return 'El pedido se borró, pero no se pudo eliminar su captura de ImageKit: ' + (data.message || 'error HTTP ' + response.status);
+  } catch {
+    return 'El pedido se borró, pero no se pudo conectar con ImageKit para borrar su captura.';
+  }
+}
+
+async function deleteAllPaymentProofFiles(env) {
+  if (!env.PAYMENT_IMAGEKIT_PRIVATE_KEY) return 'Los pedidos se borraron, pero las capturas podrían seguir en ImageKit: falta PAYMENT_IMAGEKIT_PRIVATE_KEY.';
+  const folder = '/' + String(env.PAYMENT_IMAGEKIT_FOLDER || '/Comprobantes').replace(/^\\/+|\\/+$/g, '');
+  const authorization = 'Basic ' + btoa(env.PAYMENT_IMAGEKIT_PRIVATE_KEY + ':');
+  const fileIds = [];
+  let skip = 0;
+  try {
+    while (skip < 50000) {
+      const url = new URL('https://api.imagekit.io/v1/files');
+      url.searchParams.set('type', 'file');
+      url.searchParams.set('fileType', 'image');
+      url.searchParams.set('path', folder);
+      url.searchParams.set('limit', '1000');
+      url.searchParams.set('skip', String(skip));
+      const response = await fetch(url, { headers: { Authorization: authorization } });
+      const assets = await response.json().catch(() => []);
+      if (!response.ok || !Array.isArray(assets)) return 'Los pedidos se borraron, pero no se pudieron limpiar las capturas de ImageKit.';
+      fileIds.push(...assets.filter((asset) => asset?.fileId).map((asset) => asset.fileId));
+      if (assets.length < 1000) break;
+      skip += assets.length;
+    }
+    for (let index = 0; index < fileIds.length; index += 1000) {
+      const response = await fetch('https://api.imagekit.io/v1/files/batch/deleteByFileIds', {
+        method: 'POST',
+        headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileIds: fileIds.slice(index, index + 1000) }),
+      });
+      if (!response.ok) return 'Los pedidos se borraron, pero algunas capturas no se pudieron eliminar de ImageKit.';
+    }
+    return '';
+  } catch {
+    return 'Los pedidos se borraron, pero no se pudo conectar con ImageKit para limpiar sus capturas.';
+  }
 }
 
 async function adminUpdateOrderPaymentStatus(db, body) {
@@ -1177,7 +1232,7 @@ async function attachPaymentProof(request, env) {
   const authorized = await authorizedProofOrder(env.DB, body.orderId, body.proofToken);
   if (authorized.error) return authorized.error;
   const payment = authorized.order.payment || {};
-  if (payment.proofUrl && payment.status !== 'rechazado') return json({ error: 'Ya recibimos el comprobante de este pedido.' }, 409);
+  if (payment.proofUrl && payment.status !== 'comprobante_rechazado') return json({ error: 'Ya recibimos el comprobante de este pedido.' }, 409);
   const fileUrl = clean(body.url, 2000);
   const fileId = clean(body.fileId, 200);
   const endpointValue = String(env.PAYMENT_IMAGEKIT_URL_ENDPOINT || '').replace(/\\/+$/, '');
