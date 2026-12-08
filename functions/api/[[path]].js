@@ -689,7 +689,7 @@ async function deletePaymentProofFile(env, fileId) {
 
 async function deleteAllPaymentProofFiles(env) {
   if (!env.PAYMENT_IMAGEKIT_PRIVATE_KEY) return 'Los pedidos se borraron, pero las capturas podrían seguir en ImageKit: falta PAYMENT_IMAGEKIT_PRIVATE_KEY.';
-  const folder = '/' + String(env.PAYMENT_IMAGEKIT_FOLDER || '/Comprobantes').replace(/^\\/+|\\/+$/g, '');
+  const folder = '/' + String(env.PAYMENT_IMAGEKIT_FOLDER || '/Comprobantes').replace(/^\/+|\/+$/g, '');
   const authorization = 'Basic ' + btoa(env.PAYMENT_IMAGEKIT_PRIVATE_KEY + ':');
   const fileIds = [];
   let skip = 0;
@@ -1235,13 +1235,13 @@ async function attachPaymentProof(request, env) {
   if (payment.proofUrl && payment.status !== 'comprobante_rechazado') return json({ error: 'Ya recibimos el comprobante de este pedido.' }, 409);
   const fileUrl = clean(body.url, 2000);
   const fileId = clean(body.fileId, 200);
-  const endpointValue = String(env.PAYMENT_IMAGEKIT_URL_ENDPOINT || '').replace(/\\/+$/, '');
+  const endpointValue = String(env.PAYMENT_IMAGEKIT_URL_ENDPOINT || '').replace(/\/+$/, '');
   if (!endpointValue || !fileUrl || !fileId) return json({ error: 'Configura PAYMENT_IMAGEKIT_URL_ENDPOINT y vuelve a enviar la captura.' }, 503);
   let endpoint;
   let uploaded;
   try { endpoint = new URL(endpointValue); uploaded = new URL(fileUrl); } catch { return json({ error: 'El enlace de ImageKit no es válido.' }, 400); }
-  const folder = `/${String(env.PAYMENT_IMAGEKIT_FOLDER || '/Comprobantes').replace(/^\\/+|\\/+$/g, '')}/`;
-  const prefix = endpoint.pathname.replace(/\\/+$/, '') + folder;
+  const folder = `/${String(env.PAYMENT_IMAGEKIT_FOLDER || '/Comprobantes').replace(/^\/+|\/+$/g, '')}/`;
+  const prefix = endpoint.pathname.replace(/\/+$/, '') + folder;
   if (uploaded.origin !== endpoint.origin || !uploaded.pathname.startsWith(prefix)) return json({ error: 'La captura no pertenece a la carpeta de comprobantes de ImageKit.' }, 400);
   authorized.order.payment = { ...payment, provider: 'manual', status: 'comprobante_enviado', proofUrl: fileUrl, proofFileId: fileId, proofSubmittedAt: new Date().toISOString() };
   await env.DB.prepare('UPDATE orders SET data = ? WHERE id = ?').bind(JSON.stringify(authorized.order), authorized.id).run();
