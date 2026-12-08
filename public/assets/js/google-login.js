@@ -3,6 +3,8 @@ const statusNode = document.querySelector('#login-status');
 const googleButton = document.querySelector('#google-button');
 const accountForm = document.querySelector('#account-form');
 const state = { csrf: '', mode: 'login', providers: {} };
+const accountSignedIn = document.querySelector('#account-signed-in');
+const accountIntro = document.querySelector('.account-panel > p');
 
 document.querySelector('#year').textContent = new Date().getFullYear();
 initMobileAppNavigation();
@@ -17,6 +19,34 @@ usernameField.id = 'username-field';
 usernameField.hidden = true;
 usernameField.innerHTML = '<label for="account-username">Usuario</label><input id="account-username" name="username" autocomplete="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}">';
 document.querySelector('#account-submit').before(usernameField);
+
+function showSignedIn(user) {
+  document.querySelector('.account-tabs').hidden = true;
+  accountForm.hidden = true;
+  document.querySelector('.account-divider').hidden = true;
+  document.querySelector('.provider-list').hidden = true;
+  document.querySelector('#login-title').textContent = 'Tu cuenta';
+  accountIntro.textContent = 'Ya iniciaste sesión. Desde aquí puedes consultar tus pedidos o cerrar sesión.';
+  document.querySelector('#account-session-name').textContent = user.name || user.email || 'Cliente';
+  document.querySelector('#account-session-email').textContent = user.email || '';
+  accountSignedIn.hidden = false;
+}
+
+document.querySelector('#account-logout').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  button.textContent = 'Cerrando sesión…';
+  try {
+    const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    if (!response.ok) throw new Error('No se pudo cerrar sesión. Intenta de nuevo.');
+    try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* Google aún no cargado */ }
+    window.location.replace('continuar-google.html?signedout=1');
+  } catch (error) {
+    showStatus(error.message || 'No se pudo cerrar sesión.', 'error');
+    button.disabled = false;
+    button.textContent = 'Cerrar sesión';
+  }
+});
 
 function showStatus(message, kind = '') {
   statusNode.textContent = message;
@@ -146,12 +176,18 @@ document.querySelector('[data-provider="microsoft"]').addEventListener('click', 
 
 async function initializeAccountPage() {
   try {
-    const [providersResponse, csrfResponse] = await Promise.all([
+    const [providersResponse, csrfResponse, sessionResponse] = await Promise.all([
       fetch('/api/auth/providers'),
       fetch('/api/auth/google/csrf', { credentials: 'same-origin' }),
+      fetch('/api/auth/me', { credentials: 'same-origin' }),
     ]);
     if (!providersResponse.ok || !csrfResponse.ok) throw new Error('No pudimos preparar el acceso. Recarga la página.');
-    [state.providers, { csrf: state.csrf }] = await Promise.all([providersResponse.json(), csrfResponse.json()]);
+    const [providers, csrf, session] = await Promise.all([
+      providersResponse.json(), csrfResponse.json(), sessionResponse.json().catch(() => ({ user: null })),
+    ]);
+    state.providers = providers;
+    state.csrf = csrf.csrf;
+    if (session?.user) { showSignedIn(session.user); return; }
     startGoogleLogin();
   } catch (error) { showStatus(error.message || 'No se pudo preparar el acceso.', 'error'); }
 }

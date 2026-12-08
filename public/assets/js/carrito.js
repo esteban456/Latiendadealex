@@ -1,4 +1,4 @@
-﻿import { $, PLACEHOLDER, cart, escapeHtml, getThumbSrc, initChrome, loadConfig, money, toast } from './core.js?v=20261202-no-stock';
+﻿import { $, PLACEHOLDER, cart, escapeHtml, getThumbSrc, initChrome, loadConfig, money, toast } from './core.js?v=20261208-theme-orders';
 
 let FREE_SHIPPING_FROM = 300000;
 let SHIPPING_FLAT = 25000;

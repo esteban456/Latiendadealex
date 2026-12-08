@@ -411,12 +411,14 @@ export function initMobileAppNavigation() {
   if (!document.body || document.querySelector('[data-mobile-app-nav]')) return;
   const page = location.pathname.split('/').pop() || 'index.html';
   const active = page === 'carrito.html' ? 'cart'
+    : page === 'mis-pedidos.html' ? 'orders'
     : page === 'continuar-google.html' ? 'account'
     : ['catalogo.html', 'productos.html', 'producto.html'].includes(page) ? 'search'
     : 'home';
   const tabs = [
     { key: 'home', href: 'index.html', label: 'Inicio', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>' },
     { key: 'search', href: 'catalogo.html', label: 'Buscar', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/><path d="M8 10.8h5.6M10.8 8v5.6"/></svg>' },
+    { key: 'orders', href: 'mis-pedidos.html', label: 'Pedidos', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>' },
     { key: 'account', href: 'continuar-google.html', label: 'Cuenta', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>' },
     { key: 'cart', href: 'carrito.html', label: 'Carrito', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.4 12.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L22 7H6"/></svg>' },
   ];
@@ -434,6 +436,15 @@ export function initMobileAppNavigation() {
   // tema: quedaría invisible. En ese caso se usa la barra de acciones del header.
   if (searchForm && searchForm.closest('[data-mobile-search]')) searchForm = null;
   const headerActions = document.querySelector('.header-actions');
+  if (headerActions && !headerActions.querySelector('[data-orders-link]')) {
+    const ordersLink = document.createElement('a');
+    ordersLink.href = 'mis-pedidos.html';
+    ordersLink.className = 'header-orders-link';
+    ordersLink.dataset.ordersLink = '';
+    ordersLink.textContent = 'Mis pedidos';
+    const anchor = headerActions.querySelector('[data-account-icon], .cart-btn') || headerActions.firstChild;
+    headerActions.insertBefore(ordersLink, anchor);
+  }
   if (searchForm) {
     themeButton.className = 'search-theme-toggle';
     searchForm.append(themeButton);

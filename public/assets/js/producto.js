@@ -1,4 +1,4 @@
-import { $, escapeHtml, getImageSrc, getThumbSrc, initChrome, loadConfig, money, plainText, productCard, productImageBackground, addToCart, bindAddButtons, toast } from './core.js?v=20261202-no-stock';
+import { $, escapeHtml, getImageSrc, getThumbSrc, initChrome, loadConfig, money, plainText, productCard, productImageBackground, addToCart, bindAddButtons, toast } from './core.js?v=20261208-theme-orders';
 
 const PLACEHOLDER =
   'data:image/svg+xml;utf8,' +

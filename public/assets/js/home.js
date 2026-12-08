@@ -1,4 +1,4 @@
-import { $, $$, escapeHtml, getImageSrc, getThumbSrc, initChrome, loadConfig, money, productCard, bindAddButtons, toast } from './core.js?v=20261202-no-stock';
+import { $, $$, escapeHtml, getImageSrc, getThumbSrc, initChrome, loadConfig, money, productCard, bindAddButtons, toast } from './core.js?v=20261208-theme-orders';
 
 const FEATURED_KEYWORDS = [
   'iphone', 'samsung galaxy', 'macbook', 'notebook', 'laptop', 'ipad', 'jbl', 'airpods',

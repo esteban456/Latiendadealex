@@ -9,7 +9,7 @@
   productCard,
   bindAddButtons,
   toast,
-} from './core.js?v=20261202-no-stock';
+} from './core.js?v=20261208-theme-orders';
 
 const PAGE_SIZE = 48;
 let FREE_SHIPPING_FROM = 300000;

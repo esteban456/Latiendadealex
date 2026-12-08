@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#111613" />
+  <title>Mis pedidos | La Tienda de Alex</title>
+  <meta name="description" content="Consulta el estado de tu pedido de La Tienda de Alex." />
+  <link rel="icon" href="icon.png" />
+  <script>try{if(localStorage.getItem("alx.theme")==="dark")document.documentElement.dataset.theme="dark"}catch{}</script>
+  <link rel="stylesheet" href="assets/css/styles.css" />
+  <link rel="stylesheet" href="assets/css/design-refresh.css?v=20261017-darkfix" />
+  <link rel="stylesheet" href="assets/css/storefront.css?v=20261127-catalog-cart" />
+  <link rel="stylesheet" href="assets/css/theme-polish.css?v=20261208-orders-dark-fix" />
+</head>
+<body>
+  <header class="header">
+    <div class="wrap header-inner">
+      <a class="orders-brand" href="index.html"><img src="icon.png" alt="" /><span>LA TIENDA DE ALEX</span></a>
+      <div class="header-actions"><a class="header-orders-link" href="catalogo.html">Volver a la tienda</a></div>
+    </div>
+  </header>
+  <main class="wrap orders-lookup">
+    <div class="orders-lookup-heading">
+      <span class="orders-eyebrow">SEGUIMIENTO</span>
+      <h1>Consulta tu pedido</h1>
+      <p>Ingresa el número del pedido y el correo electrónico que usaste al comprar.</p>
+    </div>
+    <section class="orders-lookup-card">
+      <form id="order-lookup-form">
+        <label for="lookup-order-id">Número del pedido</label>
+        <input id="lookup-order-id" name="id" required autocomplete="off" placeholder="Ej. ALX-ABC123-1234" />
+        <label for="lookup-order-email">Correo de compra</label>
+        <input id="lookup-order-email" name="email" type="email" required autocomplete="email" placeholder="tucorreo@ejemplo.com" />
+        <button class="orders-lookup-submit" type="submit">Consultar pedido</button>
+      </form>
+      <p id="order-lookup-status" class="orders-lookup-status" role="status" aria-live="polite" hidden></p>
+    </section>
+    <section id="order-lookup-result" class="orders-lookup-result" hidden></section>
+    <p class="orders-lookup-help">¿No encuentras el número? Revisa la página de confirmación de compra o contacta la tienda por WhatsApp.</p>
+  </main>
+  <footer class="footer"><div class="wrap"><div class="footer-bottom"><span>© <span data-year></span> La Tienda de Alex</span><a href="continuar-google.html">Mi cuenta</a></div></div></footer>
+  <script type="module" src="assets/js/mis-pedidos.js?v=20261208-orders-dark-fix"></script>
+</body>
+</html>

@@ -46,6 +46,7 @@ export async function onRequest(context) {
     if (route === 'POST /api/payment-proof/attach') return attachPaymentProof(request, env);
     if (route === 'POST /api/webhook') return webhook(request, url, env);
     if (route === 'POST /api/lead') return saveLead(request, env);
+    if (route === 'POST /api/order/lookup') return lookupOrder(request, env);
     if (route === 'GET /api/order') return getOrder(url, env);
     return json({ error: 'Ruta no encontrada' }, 404);
   } catch (error) {
@@ -1290,6 +1291,21 @@ async function saveLead(request, env) {
   return json({ ok: true, id: lead.id });
 }
 
+async function lookupOrder(request, env) {
+  if (!env.DB) return json({ error: 'No está disponible la consulta de pedidos.' }, 503);
+  const body = await readJson(request, 10_000);
+  const id = clean(body.id, 120);
+  const email = clean(body.email, 160).toLowerCase();
+  if (!id || !email) return json({ error: 'Escribe el número del pedido y el correo de compra.' }, 400);
+  const row = await env.DB.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
+  if (!row) return json({ error: 'No encontramos un pedido con esos datos. Revisa el número y el correo.' }, 404);
+  const order = JSON.parse(row.data);
+  if (String(order.customer?.email || '').trim().toLowerCase() !== email) {
+    return json({ error: 'No encontramos un pedido con esos datos. Revisa el número y el correo.' }, 404);
+  }
+  return json(publicOrder(order));
+}
+
 async function getOrder(url, env) {
   const id = url.searchParams.get('id');
   if (!id) return json({ error: 'Falta el ID del pedido.' }, 400);
@@ -1501,7 +1517,7 @@ async function verifyPaymentSignature(request, url, secret) {
 }
 
 function publicOrder(order) {
-  return { id: order.id, status: order.status, total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => line), paymentStatus: order.payment?.status || null, paymentProofSubmitted: Boolean(order.payment?.proofUrl) && order.payment?.status !== 'comprobante_rechazado' };
+  return { id: order.id, status: order.status, fulfillmentStatus: order.fulfillmentStatus || 'pendiente', total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => line), paymentStatus: order.payment?.status || null, paymentProofSubmitted: Boolean(order.payment?.proofUrl) && order.payment?.status !== 'comprobante_rechazado' };
 }
 function storeConfig(env) { return { name: env.STORE_NAME || 'La Tienda de Alex', whatsapp: env.STORE_WHATSAPP || '573124885850', email: env.STORE_EMAIL || '', address: env.STORE_ADDRESS || '', paymentInstructions: env.PAYMENT_INSTRUCTIONS || 'Solicita a la tienda los datos de pago por WhatsApp antes de realizar la transferencia.', freeShippingFrom: Number(env.FREE_SHIPPING_FROM ?? 300000), shippingFlat: Number(env.SHIPPING_FLAT ?? 25000) }; }
 async function readJson(request, maxBytes = 1_000_000) {
