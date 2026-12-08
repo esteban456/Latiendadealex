@@ -2,6 +2,7 @@
 
 let FREE_SHIPPING_FROM = 300000;
 let SHIPPING_FLAT = 25000;
+let PAYMENT_INSTRUCTIONS = 'Solicita a la tienda los datos de pago por WhatsApp antes de realizar la transferencia.';
 
 async function main() {
   $('[data-year]').textContent = new Date().getFullYear();
@@ -22,6 +23,7 @@ async function main() {
   config = await configPromise;
   FREE_SHIPPING_FROM = config.store?.freeShippingFrom ?? FREE_SHIPPING_FROM;
   SHIPPING_FLAT = config.store?.shippingFlat ?? SHIPPING_FLAT;
+  PAYMENT_INSTRUCTIONS = config.store?.paymentInstructions || PAYMENT_INSTRUCTIONS;
   render();
   await chromeReady;
 }
@@ -31,6 +33,8 @@ function render() {
   const lines = $('[data-lines]');
   const summary = $('[data-summary]');
   const formPanel = $('[data-form-panel]');
+  const paymentInstructions = $('[data-payment-instructions]');
+  if (paymentInstructions) paymentInstructions.textContent = PAYMENT_INSTRUCTIONS;
 
   if (!items.length) {
     lines.innerHTML = `
@@ -86,7 +90,7 @@ function render() {
         : '<p style="font-size:.85rem;color:var(--success)">🎉 Tienes envio gratis en este pedido.</p>'
     }
     <div class="summary-total"><span>Total</span><b>${money(subtotal + shipping)}</b></div>
-    <p class="muted" style="font-size:.8rem">Impuestos incluidos. El total final se confirma en el checkout de Mercado Pago.</p>`;
+    <p class="muted" style="font-size:.8rem">Impuestos incluidos. El pago se confirma cuando la tienda revisa tu comprobante.</p>`;
 
   formPanel.hidden = false;
 }
@@ -133,7 +137,7 @@ async function submit(event, form, config) {
   }
 
   payButton.disabled = true;
-  payButton.textContent = 'Generando pago...';
+  payButton.textContent = 'Creando pedido...';
 
   try {
     const response = await fetch('/api/checkout', {
@@ -147,11 +151,22 @@ async function submit(event, form, config) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'No se pudo generar el pago');
 
+    if (data.manualPayment && data.orderId && data.proofToken) {
+      try {
+        sessionStorage.setItem('alx.lastOrder', data.orderId);
+        sessionStorage.setItem('alx.orderProof.' + data.orderId, data.proofToken);
+      } catch {
+        location.href = `gracias.html?order=${encodeURIComponent(data.orderId)}#proof=${encodeURIComponent(data.proofToken)}`;
+        return;
+      }
+      cart.clear();
+      location.href = `gracias.html?order=${encodeURIComponent(data.orderId)}`;
+      return;
+    }
     if (data.checkoutUrl) {
       location.href = data.checkoutUrl;
       return;
     }
-
     cart.clear();
     sessionStorage.setItem('alx.lastOrder', data.orderId || '');
     location.href = `gracias.html?demo=1&order=${encodeURIComponent(data.orderId || '')}`;
@@ -159,7 +174,7 @@ async function submit(event, form, config) {
     errorNode.textContent = err.message;
     errorNode.hidden = false;
     payButton.disabled = false;
-    payButton.textContent = 'Pagar con Mercado Pago';
+    payButton.textContent = 'Crear pedido y enviar comprobante';
     if (!config?.paymentReady) toast('Modo demo: no se cobro nada real', '');
   }
 }
