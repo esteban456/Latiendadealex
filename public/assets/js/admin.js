@@ -203,7 +203,7 @@ async function loadOrders() {
   $('#orders-total').textContent = Number(data.summary?.total || 0).toLocaleString('es-CO');
   $('#orders-paid').textContent = Number(data.summary?.paid || 0).toLocaleString('es-CO');
   $('#orders-pending').textContent = Number(data.summary?.pending || 0).toLocaleString('es-CO');
-  const paymentLabels = { pendiente: 'Pendiente', pagado: 'Pagado', fallido: 'Fallido', demo: 'Prueba' };
+  const paymentLabels = { pendiente: 'Pendiente de comprobante', pendiente_comprobante: 'Falta comprobante', comprobante_enviado: 'Comprobante por revisar', pagado: 'Pagado', rechazado: 'Comprobante rechazado', fallido: 'Fallido', demo: 'Prueba' };
   const fulfillmentOptions = [
     ['pendiente', 'Por preparar'], ['preparando', 'Preparando'], ['enviado', 'Enviado'], ['entregado', 'Entregado'], ['cancelado', 'Cancelado'],
   ];
@@ -216,14 +216,21 @@ async function loadOrders() {
     const lines = (order.lines || []).map((line) => `${line.name || 'Producto'} × ${line.qty || 1}`).join(', ');
     const date = order.createdAt ? new Date(order.createdAt).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—';
     const options = fulfillmentOptions.map(([value, label]) => `<option value="${value}" ${prepStatus === value ? 'selected' : ''}>${label}</option>`).join('');
+    const paymentStatus = order.payment?.status || order.status || 'pendiente';
+    const proofUrl = order.payment?.proofUrl || '';
+    const proofActions = proofUrl && paymentStatus !== 'pagado'
+      ? `<button class="small-button success-text" type="button" data-order-payment="pagado" data-order-id="${escapeHtml(order.id)}">Confirmar pago</button><button class="small-button danger-text" type="button" data-order-payment="rechazado" data-order-id="${escapeHtml(order.id)}">Rechazar captura</button>`
+      : '';
+    const proofLink = proofUrl ? `<a class="order-contact" href="${escapeHtml(proofUrl)}" target="_blank" rel="noopener">Ver captura</a>` : '<span class="subtle">Sin captura</span>';
     return `<tr>
       <td><strong>${escapeHtml(order.id)}</strong><small>${escapeHtml(date)}</small></td>
       <td class="order-customer"><strong>${escapeHtml(customer.name || 'Cliente')}</strong><small>${escapeHtml(customer.email || '')}</small><small>${escapeHtml([customer.address, customer.city].filter(Boolean).join(', '))}</small></td>
       <td class="order-lines">${escapeHtml(lines || 'Sin detalle')}<small>${(order.lines || []).reduce((sum, line) => sum + Number(line.qty || 0), 0)} unidad(es)</small></td>
       <td><strong>${formatMoney(order.total)}</strong></td>
-      <td><span class="order-payment ${order.status === 'pagado' ? 'paid' : order.status === 'fallido' ? 'failed' : ''}">${escapeHtml(paymentLabels[order.status] || order.status || 'Pendiente')}</span></td>
+      <td><span class="order-payment ${paymentStatus === 'pagado' ? 'paid' : ['fallido', 'rechazado'].includes(paymentStatus) ? 'failed' : ''}">${escapeHtml(paymentLabels[paymentStatus] || paymentStatus)}</span><small>${proofLink}</small>${proofActions ? `<div style="display:grid;gap:5px;margin-top:6px">${proofActions}</div>` : ''}</td>
       <td><select class="order-status-select" data-order-status="${escapeHtml(order.id)}" aria-label="Estado de entrega para ${escapeHtml(order.id)}">${options}</select></td>
       <td>${whatsappPhone ? `<a class="order-contact" href="https://wa.me/${whatsappPhone}?text=${message}" target="_blank" rel="noopener">WhatsApp</a>` : '<span class="subtle">Sin teléfono</span>'}</td>
+      <td><button class="small-button danger-text" type="button" data-order-delete="${escapeHtml(order.id)}">Borrar</button></td>
     </tr>`;
   }).join('');
   $('#orders-page-label').textContent = ordersState.total ? `${ordersState.offset + 1}–${Math.min(ordersState.offset + data.orders.length, ordersState.total)} de ${ordersState.total} pedidos` : '0 pedidos';
@@ -583,6 +590,48 @@ $('#orders-next').addEventListener('click', () => {
   ordersState.offset += ordersState.limit;
   loadOrders().catch((error) => notice(error.message, 'error'));
 });
+$('#delete-all-orders').addEventListener('click', async () => {
+  if (!ordersState.total) return notice('No hay pedidos para borrar.', 'error');
+  if (!confirm('Se eliminarán todos los pedidos registrados. Esta acción no se puede deshacer. ¿Continuar?')) return;
+  if (!confirm('Confirmación final: borrar todos los pedidos y comprobantes asociados del panel.')) return;
+  const button = $('#delete-all-orders');
+  button.disabled = true;
+  try {
+    const result = await request('/api/admin/orders/all', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'DELETE_ALL_ORDERS', csrf: state.csrf }) });
+    ordersState.offset = 0;
+    await loadOrders();
+    notice('Se eliminaron ' + Number(result.deleted || 0).toLocaleString('es-CO') + ' pedidos.', 'success');
+  } catch (error) { notice(error.message, 'error'); }
+  finally { button.disabled = false; }
+});
+
+$('#order-rows').addEventListener('click', async (event) => {
+  const deleteButton = event.target.closest('[data-order-delete]');
+  const paymentButton = event.target.closest('[data-order-payment]');
+  if (!deleteButton && !paymentButton) return;
+  if (deleteButton) {
+    const id = deleteButton.dataset.orderDelete;
+    if (!confirm('¿Borrar el pedido ' + id + '? Esta acción no se puede deshacer.')) return;
+    deleteButton.disabled = true;
+    try {
+      await request('/api/admin/orders/delete', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, csrf: state.csrf }) });
+      await loadOrders();
+      notice('Pedido eliminado.', 'success');
+    } catch (error) { notice(error.message, 'error'); deleteButton.disabled = false; }
+    return;
+  }
+  const id = paymentButton.dataset.orderId;
+  const nextStatus = paymentButton.dataset.orderPayment;
+  const label = nextStatus === 'pagado' ? 'confirmar que el pago fue recibido' : 'rechazar el comprobante';
+  if (!confirm('¿Quieres ' + label + ' para el pedido ' + id + '?')) return;
+  paymentButton.disabled = true;
+  try {
+    await request('/api/admin/orders/payment-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, paymentStatus: nextStatus, csrf: state.csrf }) });
+    await loadOrders();
+    notice(nextStatus === 'pagado' ? 'Pago confirmado.' : 'Comprobante rechazado. El cliente puede enviar otra captura.', 'success');
+  } catch (error) { notice(error.message, 'error'); paymentButton.disabled = false; }
+});
+
 $('#order-rows').addEventListener('change', async (event) => {
   const select = event.target.closest('[data-order-status]');
   if (!select) return;
