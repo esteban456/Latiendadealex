@@ -139,10 +139,10 @@ async function main() {
   const paymentId = params.get('payment_id') || params.get('collection_id');
   let orderId = params.get('order') || sessionStorage.getItem('alx.lastOrder') || '';
   let proofToken = '';
-  try { proofToken = orderId ? sessionStorage.getItem('alx.orderProof.' + orderId) || '' : ''; } catch { /* almacenamiento desactivado */ }
+  try { proofToken = orderId ? localStorage.getItem('alx.orderProof.' + orderId) || '' : ''; } catch { /* almacenamiento desactivado */ }
   if (!proofToken && location.hash.startsWith('#proof=')) {
     proofToken = decodeURIComponent(location.hash.slice(7));
-    try { sessionStorage.setItem('alx.orderProof.' + orderId, proofToken); } catch { /* almacenamiento desactivado */ }
+    try { localStorage.setItem('alx.orderProof.' + orderId, proofToken); } catch { /* almacenamiento desactivado */ }
     history.replaceState(null, '', location.pathname + location.search);
   }
   try {
@@ -204,6 +204,9 @@ async function main() {
     const proofSection = $('[data-proof-section]');
     const proofForm = $('[data-proof-form]');
     const proofMessage = $('[data-proof-message]');
+    if (order.status === 'pagado') {
+      try { localStorage.removeItem('alx.orderProof.' + orderId); } catch { /* almacenamiento bloqueado */ }
+    }
     if (order.status !== 'pagado' && !order.paymentProofSubmitted) {
       proofSection.hidden = false;
       if (proofToken) {
