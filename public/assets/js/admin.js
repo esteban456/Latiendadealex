@@ -226,9 +226,9 @@ async function loadOrders() {
       ? '<div class="order-admin-refund"><strong>Cancelación solicitada</strong><button class="small-button success-text" type="button" data-cancellation-action="approve" data-order-id="' + escapeHtml(order.id) + '">Aprobar cancelación</button><button class="small-button danger-text" type="button" data-cancellation-action="reject" data-order-id="' + escapeHtml(order.id) + '">Rechazar solicitud</button></div>'
       : order.cancellationRequest?.status === 'rechazada' ? '<small>Solicitud de cancelación rechazada</small>' : '';
     const refundInfo = order.refund?.status === 'pendiente'
-      ? '<div class="order-admin-refund"><strong>Reembolso pendiente · ' + formatMoney(order.refund.amount) + '</strong><button class="small-button success-text" type="button" data-register-refund data-order-id="' + escapeHtml(order.id) + '" data-order-amount="' + (Number(order.refund.amount) || 0) + '">Registrar reembolso realizado</button></div>'
+      ? '<div class="order-admin-refund"><strong>Reembolso pendiente · ' + formatMoney(order.refund.amount) + '</strong><small>Devuelto: ' + formatMoney(order.refund.refundedAmount || 0) + '</small><button class="small-button success-text" type="button" data-register-refund data-order-id="' + escapeHtml(order.id) + '" data-order-amount="' + Math.max(0, (Number(order.refund.amount) || 0) - (Number(order.refund.refundedAmount) || 0)) + '">Registrar devolución realizada</button></div>'
       : order.refund?.status === 'completado'
-        ? '<div class="order-admin-refund"><strong>Reembolso registrado · ' + formatMoney(order.refund.amount) + '</strong><small>' + escapeHtml(order.refund.method || '') + ' · Ref. ' + escapeHtml(order.refund.reference || '') + '</small></div>'
+        ? '<div class="order-admin-refund"><strong>Reembolso completo · ' + formatMoney(order.refund.refundedAmount || order.refund.amount) + '</strong><small>' + (Array.isArray(order.refund.payments) ? order.refund.payments.map((item) => escapeHtml(item.method || '') + ' · Ref. ' + escapeHtml(item.reference || '')).join('<br>') : escapeHtml(order.refund.method || '') + ' · Ref. ' + escapeHtml(order.refund.reference || '')) + '</small></div>'
         : '';
     return `<tr>
       <td><strong>${escapeHtml(order.id)}</strong><small>${escapeHtml(date)}</small></td>
@@ -662,10 +662,10 @@ $('#order-rows').addEventListener('click', async (event) => {
 
   const id = refundButton.dataset.orderId;
   const maxAmount = Number(refundButton.dataset.orderAmount) || 0;
-  const amountText = prompt('Monto que ya devolviste al cliente (COP). Máximo: ' + formatMoney(maxAmount), String(maxAmount));
+  const amountText = prompt('Monto que ya devolviste al cliente (COP). Saldo pendiente: ' + formatMoney(maxAmount), String(maxAmount));
   if (amountText === null) return;
   const amount = Number(String(amountText).replace(/[^0-9]/g, ''));
-  if (!amount || amount > maxAmount) return notice('Escribe un monto válido que no supere el total pendiente.', 'error');
+  if (!amount || amount > maxAmount) return notice('Escribe un monto válido que no supere el saldo pendiente.', 'error');
   const method = prompt('Medio usado para devolver el dinero (por ejemplo, transferencia):');
   if (method === null || !method.trim()) return;
   const reference = prompt('Número de referencia o comprobante del reembolso:');
@@ -678,7 +678,7 @@ $('#order-rows').addEventListener('click', async (event) => {
       body: JSON.stringify({ id, amount, method, reference, csrf: state.csrf }),
     });
     await loadOrders();
-    notice('Reembolso registrado. El cliente ya puede ver el estado actualizado.', 'success');
+    notice(result.remaining > 0 ? 'Devolución parcial registrada. Aún quedan ' + formatMoney(result.remaining) + ' por devolver.' : 'Reembolso completo registrado. El cliente ya puede ver el estado actualizado.', 'success');
   } catch (error) { notice(error.message, 'error'); refundButton.disabled = false; }
 });
 
