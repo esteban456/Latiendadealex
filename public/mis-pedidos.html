@@ -5,32 +5,43 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#111613" />
   <title>Mis pedidos | La Tienda de Alex</title>
-  <meta name="description" content="Consulta el estado de tu pedido de La Tienda de Alex." />
+  <meta name="description" content="Consulta el estado, los productos y las opciones de tus pedidos de La Tienda de Alex." />
   <link rel="icon" href="icon.png" />
   <script>try{if(localStorage.getItem("alx.theme")==="dark")document.documentElement.dataset.theme="dark"}catch{}</script>
   <link rel="stylesheet" href="assets/css/styles.css" />
   <link rel="stylesheet" href="assets/css/design-refresh.css?v=20261017-darkfix" />
   <link rel="stylesheet" href="assets/css/storefront.css?v=20261127-catalog-cart" />
-  <link rel="stylesheet" href="assets/css/theme-polish.css?v=20261208-orders-dark-fix" />
+  <link rel="stylesheet" href="assets/css/theme-polish.css?v=20261209-order-center" />
 </head>
 <body>
   <header class="header">
     <div class="wrap header-inner">
       <a class="orders-brand" href="index.html"><img src="icon.png" alt="" /><span>LA TIENDA DE ALEX</span></a>
-      <div class="header-actions"><a class="header-orders-link" href="catalogo.html">Volver a la tienda</a></div>
+      <div class="header-actions"><a class="header-orders-link" href="catalogo.html">Seguir comprando</a></div>
     </div>
   </header>
-  <main class="wrap orders-lookup">
+  <main class="wrap orders-lookup customer-orders">
     <div class="orders-lookup-heading">
-      <span class="orders-eyebrow">SEGUIMIENTO</span>
+      <span class="orders-eyebrow">TU CUENTA</span>
       <h1>Mis pedidos</h1>
-      <p>Tus compras de este navegador y de tu cuenta aparecerán aquí automáticamente.</p>
+      <p>Consulta el estado, los artículos y las opciones de tus compras.</p>
     </div>
+    <section class="orders-toolbar" aria-label="Buscar y filtrar pedidos">
+      <div class="orders-tabs" role="tablist" aria-label="Filtrar pedidos">
+        <button type="button" class="orders-tab active" data-order-filter="todos" aria-selected="true">Todos</button>
+        <button type="button" class="orders-tab" data-order-filter="pendientes" aria-selected="false">Pendientes</button>
+        <button type="button" class="orders-tab" data-order-filter="procesando" aria-selected="false">En proceso</button>
+        <button type="button" class="orders-tab" data-order-filter="enviado" aria-selected="false">Enviado</button>
+        <button type="button" class="orders-tab" data-order-filter="entregado" aria-selected="false">Entregado</button>
+        <button type="button" class="orders-tab" data-order-filter="cancelado" aria-selected="false">Cancelado</button>
+      </div>
+      <label class="orders-search"><span class="sr-only">Buscar pedidos</span><input id="orders-search" type="search" placeholder="Buscar producto o número de pedido" autocomplete="off" /><span aria-hidden="true">⌕</span></label>
+    </section>
     <p id="my-orders-status" class="orders-lookup-status" role="status" aria-live="polite">Cargando tus pedidos…</p>
     <section id="my-orders-list" class="my-orders-list" aria-live="polite"></section>
-    <p class="orders-lookup-help">Si hiciste una compra en otro navegador sin iniciar sesión, vuelve a ese navegador para verla aquí.</p>
+    <p class="orders-lookup-help">Los pedidos de este navegador y de tu cuenta se muestran automáticamente. Si compraste desde otro dispositivo sin iniciar sesión, vuelve al dispositivo donde hiciste el pedido.</p>
   </main>
   <footer class="footer"><div class="wrap"><div class="footer-bottom"><span>© <span data-year></span> La Tienda de Alex</span><a href="continuar-google.html">Mi cuenta</a></div></div></footer>
-  <script type="module" src="assets/js/mis-pedidos.js?v=20261208-auto-history1"></script>
+  <script type="module" src="assets/js/mis-pedidos.js?v=20261209-order-center"></script>
 </body>
 </html>
