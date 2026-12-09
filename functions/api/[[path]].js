@@ -49,6 +49,7 @@ export async function onRequest(context) {
     if (route === 'POST /api/lead') return saveLead(request, env);
     if (route === 'GET /api/my-orders') return listMyOrders(request, env);
     if (route === 'POST /api/my-orders/claim') return claimLegacyOrders(request, env);
+    if (route === 'POST /api/my-orders/cancel') return cancelMyOrder(request, env);
     if (route === 'POST /api/order/lookup') return lookupOrder(request, env);
     if (route === 'GET /api/order') return getOrder(url, env);
     return json({ error: 'Ruta no encontrada' }, 404);
@@ -751,6 +752,7 @@ async function adminUpdateOrderPaymentStatus(db, body) {
   const row = await db.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
   if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
   const order = JSON.parse(row.data);
+  if (order.status === 'cancelado') return json({ error: 'El pedido está cancelado y no se puede confirmar el pago.' }, 409);
   if (paymentStatus === 'pagado' && !order.payment?.proofUrl) return json({ error: 'El pedido todavía no tiene comprobante.' }, 409);
   const storedPaymentStatus = paymentStatus === 'rechazado' ? 'comprobante_rechazado' : 'pagado';
   order.payment = { ...(order.payment || {}), provider: order.payment?.provider || 'manual', status: storedPaymentStatus, verifiedAt: paymentStatus === 'pagado' ? new Date().toISOString() : null };
@@ -1294,6 +1296,58 @@ async function listMyOrders(request, env) {
   return json({ orders });
 }
 
+async function cancelMyOrder(request, env) {
+  if (!env.DB) return json({ error: 'No está disponible el historial de pedidos.' }, 503);
+  const origin = request.headers.get('Origin');
+  if (!origin || new URL(origin).origin !== new URL(request.url).origin) {
+    return json({ error: 'No se pudo verificar el origen de la solicitud.' }, 403);
+  }
+  const body = await readJson(request, 10_000);
+  const id = clean(body.id, 120);
+  if (!id) return json({ error: 'Falta el número del pedido.' }, 400);
+
+  const ownerKeys = [];
+  const guestToken = getCookie(request, 'alx_guest_orders') || '';
+  if (/^[A-Za-z0-9_-]{40,60}$/.test(guestToken)) ownerKeys.push(await hashOrderOwnerKey('guest:' + guestToken));
+  const user = await verifyUserSession(request, env);
+  if (user?.sub) ownerKeys.push(await hashOrderOwnerKey('account:' + user.sub));
+  if (!ownerKeys.length) return json({ error: 'No encontramos este pedido asociado a tu navegador o cuenta.' }, 404);
+
+  await ensureOrderOwnersSchema(env.DB);
+  const placeholders = ownerKeys.map(() => '?').join(',');
+  const row = await env.DB.prepare(
+    `SELECT o.data FROM order_owners m JOIN orders o ON o.id = m.order_id WHERE m.order_id = ? AND m.owner_key IN (${placeholders}) LIMIT 1`,
+  ).bind(id, ...ownerKeys).first();
+  if (!row) return json({ error: 'No encontramos este pedido asociado a tu navegador o cuenta.' }, 404);
+
+  const order = JSON.parse(row.data);
+  if (order.status === 'cancelado' || order.fulfillmentStatus === 'cancelado') {
+    return json({ ok: true, alreadyCanceled: true, order: publicOrder(order) });
+  }
+  const paymentStatus = order.payment?.status || '';
+  const proofPending = Boolean(order.payment?.proofUrl) && paymentStatus !== 'comprobante_rechazado';
+  const fulfillmentStatus = order.fulfillmentStatus || 'pendiente';
+  if (order.status !== 'pendiente' || !['pendiente', 'preparando'].includes(fulfillmentStatus) || paymentStatus === 'pagado' || proofPending) {
+    return json({ error: proofPending
+      ? 'Ya recibimos un comprobante. Escríbenos por WhatsApp para solicitar la cancelación.'
+      : 'Este pedido ya está en proceso y no se puede cancelar desde aquí. Escríbenos para recibir ayuda.' }, 409);
+  }
+
+  const canceledAt = new Date().toISOString();
+  order.status = 'cancelado';
+  order.fulfillmentStatus = 'cancelado';
+  order.canceledAt = canceledAt;
+  order.cancelReason = 'Cancelado por el cliente';
+  order.payment = { ...(order.payment || {}), status: 'cancelado' };
+  const result = await env.DB.prepare(
+    "UPDATE orders SET status = 'cancelado', data = ? WHERE id = ? AND status = 'pendiente'",
+  ).bind(JSON.stringify(order), id).run();
+  if (Number(result.meta?.changes || 0) !== 1) {
+    return json({ error: 'El estado del pedido cambió mientras lo cancelabas. Actualiza la página e inténtalo de nuevo.' }, 409);
+  }
+  return json({ ok: true, order: publicOrder(order) });
+}
+
 async function hashPaymentProofToken(token) {
   const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(String(token || '')));
   return toBase64Url(new Uint8Array(bytes));
@@ -1613,7 +1667,10 @@ async function verifyPaymentSignature(request, url, secret) {
 }
 
 function publicOrder(order) {
-  return { id: order.id, status: order.status, fulfillmentStatus: order.fulfillmentStatus || 'pendiente', total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => line), paymentStatus: order.payment?.status || null, paymentProofSubmitted: Boolean(order.payment?.proofUrl) && order.payment?.status !== 'comprobante_rechazado' };
+  const fulfillmentStatus = order.fulfillmentStatus || 'pendiente';
+  const paymentStatus = order.payment?.status || null;
+  const paymentProofSubmitted = Boolean(order.payment?.proofUrl) && paymentStatus !== 'comprobante_rechazado';
+  return { id: order.id, status: order.status, fulfillmentStatus, total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, canceledAt: order.canceledAt || null, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => ({ ...line, image: image || '' })), paymentStatus, paymentProofSubmitted, cancellationAllowed: order.status === 'pendiente' && ['pendiente', 'preparando'].includes(fulfillmentStatus) && paymentStatus !== 'pagado' && !paymentProofSubmitted };
 }
 function storeConfig(env) { return { name: env.STORE_NAME || 'La Tienda de Alex', whatsapp: env.STORE_WHATSAPP || '573124885850', email: env.STORE_EMAIL || '', address: env.STORE_ADDRESS || '', paymentInstructions: env.PAYMENT_INSTRUCTIONS || 'Solicita a la tienda los datos de pago por WhatsApp antes de realizar la transferencia.', freeShippingFrom: Number(env.FREE_SHIPPING_FROM ?? 300000), shippingFlat: Number(env.SHIPPING_FLAT ?? 25000) }; }
 async function readJson(request, maxBytes = 1_000_000) {
