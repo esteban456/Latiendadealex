@@ -31,15 +31,34 @@ function renderOrder(order) {
   const date = order.createdAt ? new Date(order.createdAt).toLocaleString('es-CO') : '—';
   return '<article class="orders-lookup-result">'
     + '<div class="orders-result-top"><div><span class="orders-eyebrow">PEDIDO</span><h2>' + escapeHtml(order.id) + '</h2></div><time>' + escapeHtml(date) + '</time></div>'
-    + '<div class="orders-status-grid"><section><span>Pago</span><strong>' + escapeHtml(payLabels[order.paymentStatus] || order.paymentStatus || 'Pendiente') + '</strong></section>'
+    + '<div class="orders-status-grid"><article><span>Pago</span><strong>' + escapeHtml(payLabels[order.paymentStatus] || order.paymentStatus || 'Pendiente') + '</strong></section>'
     + '<section><span>Entrega</span><strong>' + escapeHtml(deliveryLabels[order.fulfillmentStatus] || 'Pedido recibido') + '</strong></section></div>'
     + '<ul class="orders-result-lines">' + products + '</ul>'
     + '<div class="orders-result-total"><span>Total</span><strong>' + money(order.total) + '</strong></div>'
     + '</article>';
 }
 
+async function linkOlderBrowserOrders() {
+  const prefix = 'alx.orderProof.';
+  let orders = [];
+  try {
+    orders = Object.keys(localStorage).filter((key) => key.startsWith(prefix)).slice(0, 50).map((key) => ({
+      id: key.slice(prefix.length),
+      proofToken: localStorage.getItem(key) || '',
+    })).filter((item) => item.id && item.proofToken);
+  } catch { return; }
+  if (!orders.length) return;
+  await fetch('/api/my-orders/claim', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orders }),
+  });
+}
+
 async function loadOrders() {
   try {
+    await linkOlderBrowserOrders().catch(() => {});
     const response = await fetch('/api/my-orders', { credentials: 'same-origin', cache: 'no-store' });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'No se pudieron cargar tus pedidos.');

@@ -48,6 +48,7 @@ export async function onRequest(context) {
     if (route === 'POST /api/webhook') return webhook(request, url, env);
     if (route === 'POST /api/lead') return saveLead(request, env);
     if (route === 'GET /api/my-orders') return listMyOrders(request, env);
+    if (route === 'POST /api/my-orders/claim') return claimLegacyOrders(request, env);
     if (route === 'POST /api/order/lookup') return lookupOrder(request, env);
     if (route === 'GET /api/order') return getOrder(url, env);
     return json({ error: 'Ruta no encontrada' }, 404);
@@ -1240,6 +1241,37 @@ async function hashOrderOwnerKey(value) {
   return toBase64Url(new Uint8Array(digest));
 }
 
+async function claimLegacyOrders(request, env) {
+  if (!env.DB) return json({ error: 'No está disponible el historial de pedidos.' }, 503);
+  const body = await readJson(request, 200_000);
+  const candidates = Array.isArray(body.orders) ? body.orders.slice(0, 50) : [];
+  if (!candidates.length) return json({ ok: true, linked: 0 });
+  let guestToken = getCookie(request, 'alx_guest_orders') || '';
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(guestToken)) guestToken = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const ownerKeys = [await hashOrderOwnerKey('guest:' + guestToken)];
+  const user = await verifyUserSession(request, env);
+  if (user?.sub) ownerKeys.push(await hashOrderOwnerKey('account:' + user.sub));
+  await ensureOrderOwnersSchema(env.DB);
+  let linked = 0;
+  for (const candidate of candidates) {
+    const id = clean(candidate?.id, 120);
+    const token = String(candidate?.proofToken || '');
+    if (!id || token.length < 32 || token.length > 200) continue;
+    const row = await env.DB.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
+    if (!row) continue;
+    let order;
+    try { order = JSON.parse(row.data); } catch { continue; }
+    if (!order.proofTokenHash || !constantTimeEqual(await hashPaymentProofToken(token), order.proofTokenHash)) continue;
+    const links = ownerKeys.map((ownerKey) =>
+      env.DB.prepare('INSERT OR IGNORE INTO order_owners (owner_key, order_id) VALUES (?, ?)').bind(ownerKey, id));
+    await env.DB.batch(links);
+    linked++;
+  }
+  return json({ ok: true, linked }, 200, {
+    'Set-Cookie': [cookie('alx_guest_orders', guestToken, request, 60 * 60 * 24 * 365, true)],
+  });
+}
+
 async function listMyOrders(request, env) {
   if (!env.DB) return json({ error: 'No está disponible el historial de pedidos.' }, 503);
   const ownerKeys = [];
@@ -1251,10 +1283,13 @@ async function listMyOrders(request, env) {
   await ensureOrderOwnersSchema(env.DB);
   const placeholders = ownerKeys.map(() => '?').join(',');
   const rows = await env.DB.prepare(
-    `SELECT DISTINCT o.data FROM order_owners m JOIN orders o ON o.id = m.order_id WHERE m.owner_key IN (${placeholders}) ORDER BY o.rowid DESC LIMIT 50`,
+    `SELECT o.data FROM order_owners m JOIN orders o ON o.id = m.order_id WHERE m.owner_key IN (${placeholders}) ORDER BY o.rowid DESC LIMIT 100`,
   ).bind(...ownerKeys).all();
+  const seen = new Set();
   const orders = (rows.results || []).map((row) => JSON.parse(row.data))
+    .filter((order) => { if (seen.has(order.id)) return false; seen.add(order.id); return true; })
     .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    .slice(0, 50)
     .map(publicOrder);
   return json({ orders });
 }
