@@ -767,7 +767,7 @@ async function adminUpdateOrderPaymentStatus(db, body) {
 async function adminUpdateOrderStatus(db, body) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const allowed = new Set(['pendiente', 'preparando', 'enviado', 'entregado', 'cancelado']);
-  const id = String(body.id || '');
+  const id = clean(body.id, 120);
   const fulfillmentStatus = String(body.fulfillmentStatus || '');
   if (!id || !allowed.has(fulfillmentStatus)) return json({ error: 'Selecciona un estado de entrega válido.' }, 400);
   const row = await db.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
@@ -775,11 +775,26 @@ async function adminUpdateOrderStatus(db, body) {
   const currentOrder = JSON.parse(row.data);
   if (currentOrder.status === 'cancelado' && fulfillmentStatus !== 'cancelado') return json({ error: 'Un pedido cancelado no puede volver a preparación.' }, 409);
   if (currentOrder.cancellationRequest?.status === 'solicitada' && ['enviado', 'entregado'].includes(fulfillmentStatus)) return json({ error: 'Resuelve la solicitud de cancelación antes de avanzar el pedido.' }, 409);
-  const order = { ...currentOrder, fulfillmentStatus, fulfillmentUpdatedAt: new Date().toISOString() };
-  await db.prepare('UPDATE orders SET data = ? WHERE id = ?').bind(JSON.stringify(order), id).run();
+  const now = new Date().toISOString();
+  const order = { ...currentOrder, fulfillmentStatus, fulfillmentUpdatedAt: now };
+  let status = currentOrder.status;
+  if (fulfillmentStatus === 'cancelado' && currentOrder.status !== 'cancelado') {
+    const paid = currentOrder.status === 'pagado' || currentOrder.payment?.status === 'pagado';
+    status = 'cancelado';
+    order.status = 'cancelado';
+    order.canceledAt = order.canceledAt || now;
+    order.cancelReason = 'Cancelado por el administrador';
+    order.cancellationRequest = order.cancellationRequest || { status: 'admin_cancelled', reviewedAt: now };
+    if (paid) {
+      order.refund = order.refund || { status: 'pendiente', amount: Number(order.total) || 0, refundedAmount: 0, payments: [], requestedAt: now };
+    } else {
+      order.payment = { ...(order.payment || {}), status: 'cancelado' };
+      order.refund = order.refund || { status: 'no_aplica', amount: 0, refundedAmount: 0 };
+    }
+  }
+  await db.prepare('UPDATE orders SET status = ?, data = ? WHERE id = ?').bind(status, JSON.stringify(order), id).run();
   return json({ ok: true, order });
 }
-
 function priceForCost(cost) {
   const value = Math.max(0, Number(cost) || 0);
   let contado;
@@ -1382,7 +1397,7 @@ async function adminReviewCancellation(db, body) {
   order.cancelReason = 'Solicitud del cliente aprobada';
   order.cancellationRequest = { ...order.cancellationRequest, status: 'aprobada', reviewedAt: now };
   if (paid) {
-    order.refund = { status: 'pendiente', amount: Number(order.total) || 0, requestedAt: now, method: '', reference: '' };
+    order.refund = { status: 'pendiente', amount: Number(order.total) || 0, refundedAmount: 0, payments: [], requestedAt: now, method: '', reference: '' };
   } else {
     order.payment = { ...(order.payment || {}), status: 'cancelado' };
     order.refund = { status: 'no_aplica', amount: 0 };
@@ -1403,12 +1418,18 @@ async function adminRegisterRefund(db, body) {
   if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
   const order = JSON.parse(row.data);
   if (order.status !== 'cancelado' || order.refund?.status !== 'pendiente') return json({ error: 'Este pedido no tiene un reembolso pendiente de registrar.' }, 409);
-  if (amount > Number(order.total)) return json({ error: 'El valor del reembolso no puede superar el total del pedido.' }, 400);
-  order.refund = { ...order.refund, status: 'completado', amount, method, reference, processedAt: new Date().toISOString() };
+  const refundTotal = Number(order.refund.amount) || Number(order.total) || 0;
+  const refundedAmount = Number(order.refund.refundedAmount) || 0;
+  const remaining = Math.max(0, refundTotal - refundedAmount);
+  if (amount > remaining) return json({ error: 'El valor supera el saldo pendiente de devolución: ' + remaining + ' COP.' }, 400);
+  const payments = Array.isArray(order.refund.payments) ? order.refund.payments.slice(0, 19) : [];
+  payments.push({ amount, method, reference, processedAt: new Date().toISOString() });
+  const totalRefunded = refundedAmount + amount;
+  const complete = totalRefunded >= refundTotal;
+  order.refund = { ...order.refund, status: complete ? 'completado' : 'pendiente', amount: refundTotal, refundedAmount: totalRefunded, payments, method, reference, processedAt: new Date().toISOString() };
   await db.prepare('UPDATE orders SET data = ? WHERE id = ?').bind(JSON.stringify(order), id).run();
-  return json({ ok: true, order });
+  return json({ ok: true, order, remaining: Math.max(0, refundTotal - totalRefunded) });
 }
-
 async function hashPaymentProofToken(token) {
   const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(String(token || '')));
   return toBase64Url(new Uint8Array(bytes));
@@ -1732,8 +1753,8 @@ function publicOrder(order) {
   const paymentStatus = order.payment?.status || null;
   const paymentProofSubmitted = Boolean(order.payment?.proofUrl) && paymentStatus !== 'comprobante_rechazado';
   const cancellationRequest = order.cancellationRequest ? { status: order.cancellationRequest.status, requestedAt: order.cancellationRequest.requestedAt || null, reviewedAt: order.cancellationRequest.reviewedAt || null } : null;
-  const refund = order.refund ? { status: order.refund.status, amount: Number(order.refund.amount) || 0, method: order.refund.method || '', reference: order.refund.reference || '', processedAt: order.refund.processedAt || null } : null;
-  const cancellationAllowed = !['cancelado', 'enviado', 'entregado'].includes(order.status) && !['cancelado', 'enviado', 'entregado'].includes(fulfillmentStatus) && cancellationRequest?.status !== 'solicitada';
+  const refund = order.refund ? { status: order.refund.status, amount: Number(order.refund.amount) || 0, refundedAmount: Number(order.refund.refundedAmount) || 0, method: order.refund.method || '', reference: order.refund.reference || '', processedAt: order.refund.processedAt || null, payments: Array.isArray(order.refund.payments) ? order.refund.payments : [] } : null;
+  const cancellationAllowed = ['pendiente', 'pagado'].includes(order.status) && ['pendiente', 'preparando'].includes(fulfillmentStatus) && cancellationRequest?.status !== 'solicitada';
   const cancellationMode = order.status === 'pagado' || paymentStatus === 'pagado' || paymentProofSubmitted ? 'solicitud' : 'cancelar';
   return { id: order.id, status: order.status, fulfillmentStatus, total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, canceledAt: order.canceledAt || null, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => ({ ...line, image: image || '' })), paymentStatus, paymentProofSubmitted, cancellationRequest, refund, cancellationAllowed, cancellationMode };
 }
