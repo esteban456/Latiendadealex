@@ -33,11 +33,16 @@ function normalizeStatus(order) {
   return 'pendientes';
 }
 function statusText(order) {
-  if (normalizeStatus(order) === 'cancelado') return 'Pedido cancelado';
+  if (order.cancellationRequest?.status === 'solicitada') return 'Cancelación solicitada';
+  if (normalizeStatus(order) === 'cancelado') {
+    if (order.refund?.status === 'pendiente') return 'Cancelado · Reembolso pendiente';
+    if (order.refund?.status === 'completado') return 'Cancelado · Reembolso realizado';
+    return 'Pedido cancelado';
+  }
   if (order.status === 'pagado' && order.fulfillmentStatus === 'pendiente') return 'Pago confirmado · Pedido recibido';
   return deliveryLabels[order.fulfillmentStatus] || 'Pedido recibido';
 }
-function statusClass(order) { return normalizeStatus(order); }
+function statusClass(order) { return order.cancellationRequest?.status === 'solicitada' ? 'solicitada' : normalizeStatus(order); }
 function orderDate(value) {
   if (!value) return 'Fecha no disponible';
   const date = new Date(value);
@@ -71,18 +76,28 @@ function renderOrder(order) {
     const variant = line.variant ? '<small>' + escapeHtml(line.variant) + '</small>' : '';
     return '<li class="order-item">' + image + '<div class="order-item-copy"><strong>' + escapeHtml(line.name || 'Producto') + '</strong>' + variant + '<span>Cantidad: ' + qty + '</span></div><strong class="order-item-price">' + money(amount) + '</strong></li>';
   }).join('');
+  const cancelLabel = order.cancellationMode === 'solicitud' ? 'Solicitar cancelación' : 'Cancelar pedido';
   const cancelButton = order.cancellationAllowed
-    ? '<button class="order-action order-action-cancel" type="button" data-cancel-order="' + escapeHtml(order.id) + '">Cancelar pedido</button>'
+    ? '<button class="order-action order-action-cancel" type="button" data-cancel-order="' + escapeHtml(order.id) + '">' + cancelLabel + '</button>'
     : '';
   const contactButton = currentStatus !== 'cancelado'
     ? '<a class="order-action" href="' + waLink(order) + '" target="_blank" rel="noopener">Ayuda con este pedido</a>'
     : '';
+  const cancellationNote = order.cancellationRequest?.status === 'solicitada'
+    ? '<p class="order-refund-note">La tienda está revisando tu solicitud. Te avisaremos aquí cuando se resuelva.</p>'
+    : '';
+  const refundNote = order.refund?.status === 'pendiente'
+    ? '<p class="order-refund-note">Reembolso pendiente: ' + money(order.refund.amount) + '. La tienda debe realizar y registrar la devolución.</p>'
+    : order.refund?.status === 'completado'
+      ? '<p class="order-refund-note">Reembolso registrado: ' + money(order.refund.amount) + (order.refund.method ? ' · ' + escapeHtml(order.refund.method) : '') + (order.refund.reference ? ' · Referencia ' + escapeHtml(order.refund.reference) : '') + '.</p>'
+      : '';
   const payText = payLabels[order.paymentStatus] || order.paymentStatus || 'Pendiente de pago';
   return '<article class="customer-order" data-order-card data-status="' + currentStatus + '" data-search="' + escapeHtml([order.id, order.customer?.name, order.customer?.city, ...lines.map((line) => line.name)].filter(Boolean).join(' ').toLowerCase()) + '">'
     + '<header class="customer-order-header"><div><span class="orders-eyebrow">PEDIDO</span><h2>' + escapeHtml(order.id) + '</h2><time>' + escapeHtml(orderDate(order.createdAt)) + '</time></div><span class="order-status-pill status-' + statusClass(order) + '">' + escapeHtml(statusText(order)) + '</span></header>'
     + progress(order)
     + '<div class="customer-order-summary"><div><span>Artículos</span><strong>' + lines.reduce((sum, line) => sum + Math.max(1, Number(line.qty) || 1), 0) + '</strong></div><div><span>Pago</span><strong>' + escapeHtml(payText) + '</strong></div><div><span>Total</span><strong>' + money(order.total) + '</strong></div></div>'
     + '<details class="order-details"><summary>Ver artículos y detalles</summary><ul class="order-items">' + products + '</ul><div class="order-shipping"><span>Entrega</span><strong>' + escapeHtml(order.customer?.city || 'Datos registrados al comprar') + '</strong></div></details>'
+    + cancellationNote + refundNote
     + '<footer class="customer-order-actions">' + (cancelButton ? cancelButton : '') + contactButton + (currentStatus === 'cancelado' ? '<span class="order-cancel-note">Cancelado ' + escapeHtml(orderDate(order.canceledAt)) + '</span>' : '') + '</footer>'
     + '</article>';
 }
@@ -163,7 +178,10 @@ list.addEventListener('click', async (event) => {
   const orderId = button.dataset.cancelOrder;
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
-  const confirmed = window.confirm('¿Cancelar el pedido ' + orderId + '? Solo se pueden cancelar pedidos que aún no tienen un comprobante en revisión ni han sido enviados.');
+  const requestOnly = order.cancellationMode === 'solicitud';
+  const confirmed = window.confirm(requestOnly
+    ? '¿Enviar una solicitud para cancelar el pedido ' + orderId + '? La tienda revisará el pago y el reembolso si aplica.'
+    : '¿Cancelar el pedido ' + orderId + '? Esta acción no se puede deshacer.');
   if (!confirmed) return;
   button.disabled = true;
   button.textContent = 'Cancelando…';
@@ -179,7 +197,11 @@ list.addEventListener('click', async (event) => {
     renderOrders();
     status.hidden = false;
     status.className = 'orders-lookup-status orders-cancel-success';
-    status.textContent = data.alreadyCanceled ? 'Este pedido ya estaba cancelado.' : 'Pedido cancelado. Si alcanzaste a realizar una transferencia, comunícate con la tienda para revisar el caso.';
+    status.textContent = data.alreadyRequested
+      ? 'La tienda ya está revisando la solicitud.'
+      : data.requestOnly
+        ? 'Solicitud enviada. La tienda revisará el pedido y aquí podrás ver el estado del reembolso.'
+        : 'Pedido cancelado. Si alcanzaste a realizar una transferencia, comunícate con la tienda para revisar el caso.';
   } catch (error) {
     status.hidden = false;
     status.className = 'orders-lookup-status orders-cancel-error';
