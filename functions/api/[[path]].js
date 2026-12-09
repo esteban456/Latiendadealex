@@ -463,6 +463,8 @@ async function adminApi(request, url, env) {
   if (request.method === 'GET' && url.pathname === '/api/admin/orders') return adminListOrders(env.DB, url);
   if (request.method === 'POST' && url.pathname === '/api/admin/orders/status') return adminUpdateOrderStatus(env.DB, body);
   if (request.method === 'POST' && url.pathname === '/api/admin/orders/payment-status') return adminUpdateOrderPaymentStatus(env.DB, body);
+  if (request.method === 'POST' && url.pathname === '/api/admin/orders/cancellation') return adminReviewCancellation(env.DB, body);
+  if (request.method === 'POST' && url.pathname === '/api/admin/orders/refund') return adminRegisterRefund(env.DB, body);
   if (request.method === 'DELETE' && url.pathname === '/api/admin/orders/delete') return adminDeleteOrder(env, body);
   if (request.method === 'DELETE' && url.pathname === '/api/admin/orders/all') {
     if (!env.DB) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
@@ -753,6 +755,7 @@ async function adminUpdateOrderPaymentStatus(db, body) {
   if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
   const order = JSON.parse(row.data);
   if (order.status === 'cancelado') return json({ error: 'El pedido está cancelado y no se puede confirmar el pago.' }, 409);
+  if (order.cancellationRequest?.status === 'solicitada') return json({ error: 'El cliente solicitó cancelar este pedido. Revisa la solicitud antes de confirmar el pago.' }, 409);
   if (paymentStatus === 'pagado' && !order.payment?.proofUrl) return json({ error: 'El pedido todavía no tiene comprobante.' }, 409);
   const storedPaymentStatus = paymentStatus === 'rechazado' ? 'comprobante_rechazado' : 'pagado';
   order.payment = { ...(order.payment || {}), provider: order.payment?.provider || 'manual', status: storedPaymentStatus, verifiedAt: paymentStatus === 'pagado' ? new Date().toISOString() : null };
@@ -769,7 +772,10 @@ async function adminUpdateOrderStatus(db, body) {
   if (!id || !allowed.has(fulfillmentStatus)) return json({ error: 'Selecciona un estado de entrega válido.' }, 400);
   const row = await db.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
   if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
-  const order = { ...JSON.parse(row.data), fulfillmentStatus, fulfillmentUpdatedAt: new Date().toISOString() };
+  const currentOrder = JSON.parse(row.data);
+  if (currentOrder.status === 'cancelado' && fulfillmentStatus !== 'cancelado') return json({ error: 'Un pedido cancelado no puede volver a preparación.' }, 409);
+  if (currentOrder.cancellationRequest?.status === 'solicitada' && ['enviado', 'entregado'].includes(fulfillmentStatus)) return json({ error: 'Resuelve la solicitud de cancelación antes de avanzar el pedido.' }, 409);
+  const order = { ...currentOrder, fulfillmentStatus, fulfillmentUpdatedAt: new Date().toISOString() };
   await db.prepare('UPDATE orders SET data = ? WHERE id = ?').bind(JSON.stringify(order), id).run();
   return json({ ok: true, order });
 }
@@ -1298,10 +1304,9 @@ async function listMyOrders(request, env) {
 
 async function cancelMyOrder(request, env) {
   if (!env.DB) return json({ error: 'No está disponible el historial de pedidos.' }, 503);
-  const origin = request.headers.get('Origin');
-  if (!origin || new URL(origin).origin !== new URL(request.url).origin) {
-    return json({ error: 'No se pudo verificar el origen de la solicitud.' }, 403);
-  }
+  let origin = '';
+  try { origin = new URL(request.headers.get('Origin') || '').origin; } catch {}
+  if (!origin || origin !== new URL(request.url).origin) return json({ error: 'No se pudo verificar el origen de la solicitud.' }, 403);
   const body = await readJson(request, 10_000);
   const id = clean(body.id, 120);
   if (!id) return json({ error: 'Falta el número del pedido.' }, 400);
@@ -1315,37 +1320,93 @@ async function cancelMyOrder(request, env) {
 
   await ensureOrderOwnersSchema(env.DB);
   const placeholders = ownerKeys.map(() => '?').join(',');
-  const row = await env.DB.prepare(
-    `SELECT o.data FROM order_owners m JOIN orders o ON o.id = m.order_id WHERE m.order_id = ? AND m.owner_key IN (${placeholders}) LIMIT 1`,
-  ).bind(id, ...ownerKeys).first();
+  const query = 'SELECT o.data FROM order_owners m JOIN orders o ON o.id = m.order_id WHERE m.order_id = ? AND m.owner_key IN (' + placeholders + ') LIMIT 1';
+  const row = await env.DB.prepare(query).bind(id, ...ownerKeys).first();
   if (!row) return json({ error: 'No encontramos este pedido asociado a tu navegador o cuenta.' }, 404);
 
   const order = JSON.parse(row.data);
   if (order.status === 'cancelado' || order.fulfillmentStatus === 'cancelado') {
     return json({ ok: true, alreadyCanceled: true, order: publicOrder(order) });
   }
-  const paymentStatus = order.payment?.status || '';
-  const proofPending = Boolean(order.payment?.proofUrl) && paymentStatus !== 'comprobante_rechazado';
   const fulfillmentStatus = order.fulfillmentStatus || 'pendiente';
-  if (order.status !== 'pendiente' || !['pendiente', 'preparando'].includes(fulfillmentStatus) || paymentStatus === 'pagado' || proofPending) {
-    return json({ error: proofPending
-      ? 'Ya recibimos un comprobante. Escríbenos por WhatsApp para solicitar la cancelación.'
-      : 'Este pedido ya está en proceso y no se puede cancelar desde aquí. Escríbenos para recibir ayuda.' }, 409);
+  if (!['pendiente', 'preparando'].includes(fulfillmentStatus) || !['pendiente', 'pagado'].includes(order.status)) {
+    return json({ error: 'Este pedido ya fue enviado o entregado. Escríbenos por WhatsApp para recibir ayuda.' }, 409);
+  }
+  if (order.cancellationRequest?.status === 'solicitada') {
+    return json({ ok: true, requestOnly: true, alreadyRequested: true, order: publicOrder(order) });
   }
 
-  const canceledAt = new Date().toISOString();
+  const paymentStatus = order.payment?.status || '';
+  const proofPending = Boolean(order.payment?.proofUrl) && paymentStatus !== 'comprobante_rechazado';
+  const isPaid = order.status === 'pagado' || paymentStatus === 'pagado';
+  if (isPaid || proofPending) {
+    order.cancellationRequest = { status: 'solicitada', requestedAt: new Date().toISOString(), reason: 'Solicitud de cancelación del cliente' };
+    const result = await env.DB.prepare("UPDATE orders SET data = ? WHERE id = ? AND status IN ('pendiente', 'pagado')").bind(JSON.stringify(order), id).run();
+    if (Number(result.meta?.changes || 0) !== 1) return json({ error: 'El pedido cambió de estado. Actualiza la página e inténtalo de nuevo.' }, 409);
+    return json({ ok: true, requestOnly: true, order: publicOrder(order) });
+  }
+
   order.status = 'cancelado';
   order.fulfillmentStatus = 'cancelado';
-  order.canceledAt = canceledAt;
+  order.canceledAt = new Date().toISOString();
   order.cancelReason = 'Cancelado por el cliente';
   order.payment = { ...(order.payment || {}), status: 'cancelado' };
-  const result = await env.DB.prepare(
-    "UPDATE orders SET status = 'cancelado', data = ? WHERE id = ? AND status = 'pendiente'",
-  ).bind(JSON.stringify(order), id).run();
-  if (Number(result.meta?.changes || 0) !== 1) {
-    return json({ error: 'El estado del pedido cambió mientras lo cancelabas. Actualiza la página e inténtalo de nuevo.' }, 409);
-  }
+  order.refund = { status: 'no_aplica', amount: 0 };
+  const result = await env.DB.prepare("UPDATE orders SET status = 'cancelado', data = ? WHERE id = ? AND status = 'pendiente'").bind(JSON.stringify(order), id).run();
+  if (Number(result.meta?.changes || 0) !== 1) return json({ error: 'El pedido cambió de estado. Actualiza la página e inténtalo de nuevo.' }, 409);
   return json({ ok: true, order: publicOrder(order) });
+}
+
+async function adminReviewCancellation(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const id = clean(body.id, 120);
+  const action = String(body.action || '');
+  if (!id || !['approve', 'reject'].includes(action)) return json({ error: 'La acción de cancelación no es válida.' }, 400);
+  const row = await db.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
+  if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
+  const order = JSON.parse(row.data);
+  if (order.cancellationRequest?.status !== 'solicitada') return json({ error: 'Este pedido no tiene una solicitud de cancelación pendiente.' }, 409);
+  const now = new Date().toISOString();
+  if (action === 'reject') {
+    order.cancellationRequest = { ...order.cancellationRequest, status: 'rechazada', reviewedAt: now };
+    await db.prepare('UPDATE orders SET data = ? WHERE id = ?').bind(JSON.stringify(order), id).run();
+    return json({ ok: true, order });
+  }
+  if (['enviado', 'entregado', 'cancelado'].includes(order.fulfillmentStatus || 'pendiente')) {
+    return json({ error: 'El pedido ya fue enviado, entregado o cancelado; no se puede aprobar esta solicitud desde aquí.' }, 409);
+  }
+  const paid = order.status === 'pagado' || order.payment?.status === 'pagado';
+  order.status = 'cancelado';
+  order.fulfillmentStatus = 'cancelado';
+  order.canceledAt = now;
+  order.cancelReason = 'Solicitud del cliente aprobada';
+  order.cancellationRequest = { ...order.cancellationRequest, status: 'aprobada', reviewedAt: now };
+  if (paid) {
+    order.refund = { status: 'pendiente', amount: Number(order.total) || 0, requestedAt: now, method: '', reference: '' };
+  } else {
+    order.payment = { ...(order.payment || {}), status: 'cancelado' };
+    order.refund = { status: 'no_aplica', amount: 0 };
+  }
+  const result = await db.prepare("UPDATE orders SET status = 'cancelado', data = ? WHERE id = ? AND status IN ('pendiente', 'pagado')").bind(JSON.stringify(order), id).run();
+  if (Number(result.meta?.changes || 0) !== 1) return json({ error: 'El estado del pedido cambió. Actualiza la lista e inténtalo de nuevo.' }, 409);
+  return json({ ok: true, order, refundRequired: paid });
+}
+
+async function adminRegisterRefund(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const id = clean(body.id, 120);
+  const method = clean(body.method, 80);
+  const reference = clean(body.reference, 120);
+  const amount = Number(body.amount);
+  if (!id || !method || !reference || !Number.isFinite(amount) || amount <= 0) return json({ error: 'Indica el monto devuelto, el medio y la referencia de la transferencia.' }, 400);
+  const row = await db.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
+  if (!row) return json({ error: 'No se encontró el pedido.' }, 404);
+  const order = JSON.parse(row.data);
+  if (order.status !== 'cancelado' || order.refund?.status !== 'pendiente') return json({ error: 'Este pedido no tiene un reembolso pendiente de registrar.' }, 409);
+  if (amount > Number(order.total)) return json({ error: 'El valor del reembolso no puede superar el total del pedido.' }, 400);
+  order.refund = { ...order.refund, status: 'completado', amount, method, reference, processedAt: new Date().toISOString() };
+  await db.prepare('UPDATE orders SET data = ? WHERE id = ?').bind(JSON.stringify(order), id).run();
+  return json({ ok: true, order });
 }
 
 async function hashPaymentProofToken(token) {
@@ -1670,7 +1731,11 @@ function publicOrder(order) {
   const fulfillmentStatus = order.fulfillmentStatus || 'pendiente';
   const paymentStatus = order.payment?.status || null;
   const paymentProofSubmitted = Boolean(order.payment?.proofUrl) && paymentStatus !== 'comprobante_rechazado';
-  return { id: order.id, status: order.status, fulfillmentStatus, total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, canceledAt: order.canceledAt || null, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => ({ ...line, image: image || '' })), paymentStatus, paymentProofSubmitted, cancellationAllowed: order.status === 'pendiente' && ['pendiente', 'preparando'].includes(fulfillmentStatus) && paymentStatus !== 'pagado' && !paymentProofSubmitted };
+  const cancellationRequest = order.cancellationRequest ? { status: order.cancellationRequest.status, requestedAt: order.cancellationRequest.requestedAt || null, reviewedAt: order.cancellationRequest.reviewedAt || null } : null;
+  const refund = order.refund ? { status: order.refund.status, amount: Number(order.refund.amount) || 0, method: order.refund.method || '', reference: order.refund.reference || '', processedAt: order.refund.processedAt || null } : null;
+  const cancellationAllowed = !['cancelado', 'enviado', 'entregado'].includes(order.status) && !['cancelado', 'enviado', 'entregado'].includes(fulfillmentStatus) && cancellationRequest?.status !== 'solicitada';
+  const cancellationMode = order.status === 'pagado' || paymentStatus === 'pagado' || paymentProofSubmitted ? 'solicitud' : 'cancelar';
+  return { id: order.id, status: order.status, fulfillmentStatus, total: order.total, subtotal: order.subtotal, shipping: order.shipping, createdAt: order.createdAt, canceledAt: order.canceledAt || null, customer: { name: order.customer.name, email: order.customer.email, city: order.customer.city }, lines: order.lines.map(({ image, ...line }) => ({ ...line, image: image || '' })), paymentStatus, paymentProofSubmitted, cancellationRequest, refund, cancellationAllowed, cancellationMode };
 }
 function storeConfig(env) { return { name: env.STORE_NAME || 'La Tienda de Alex', whatsapp: env.STORE_WHATSAPP || '573124885850', email: env.STORE_EMAIL || '', address: env.STORE_ADDRESS || '', paymentInstructions: env.PAYMENT_INSTRUCTIONS || 'Solicita a la tienda los datos de pago por WhatsApp antes de realizar la transferencia.', freeShippingFrom: Number(env.FREE_SHIPPING_FROM ?? 300000), shippingFlat: Number(env.SHIPPING_FLAT ?? 25000) }; }
 async function readJson(request, maxBytes = 1_000_000) {
