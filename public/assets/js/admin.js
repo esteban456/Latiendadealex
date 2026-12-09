@@ -673,7 +673,7 @@ $('#order-rows').addEventListener('click', async (event) => {
   if (!confirm('¿Confirmas que ya realizaste este reembolso por ' + formatMoney(amount) + '?')) return;
   refundButton.disabled = true;
   try {
-    await request('/api/admin/orders/refund', {
+    const result = await request('/api/admin/orders/refund', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, amount, method, reference, csrf: state.csrf }),
     });
