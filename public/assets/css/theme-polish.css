@@ -162,3 +162,129 @@ html[data-theme="dark"] body:has(.orders-lookup) .orders-result-contact a { colo
 .my-orders-list { display:grid; gap:16px; max-width:720px; margin:0 auto; }
 .my-orders-list .orders-lookup-result { width:100%; max-width:none; }
 .my-orders-empty-link { display:flex; align-items:center; justify-content:center; width:max-content; margin:14px auto; padding:0 18px; text-decoration:none; }
+
+
+/* Ajustes finales de contraste para cuenta y administrador. */
+html:not([data-theme="dark"]) body:has(.account-shell) {
+  color-scheme: light !important;
+  background: #f5f6f7 !important;
+  color: #17221e !important;
+}
+html:not([data-theme="dark"]) body:has(.account-shell) :is(.login-header,.account-shell,.account-panel,.account-signed-in) {
+  background-color: #fff !important;
+  color: #17221e !important;
+}
+html:not([data-theme="dark"]) body:has(.account-shell) :is(.account-panel h2,.account-form .field label,.account-signed-in p) {
+  color: #17221e !important;
+}
+html:not([data-theme="dark"]) body:has(.account-shell) .account-form input {
+  color-scheme: light !important;
+  background: #fff !important;
+  color: #17221e !important;
+  border-color: #cbd5d0 !important;
+}
+html[data-theme="dark"] body:has(.account-shell) {
+  color-scheme: dark !important;
+  min-height: 100vh;
+  background: #111613 !important;
+  color: #edf2ef !important;
+}
+html[data-theme="dark"] body:has(.account-shell) :is(.login-header,.account-shell,.account-panel,.account-signed-in) {
+  background-color: #18201b !important;
+  color: #edf2ef !important;
+  border-color: #344039 !important;
+}
+html[data-theme="dark"] body:has(.account-shell) .login-header {
+  background: #151b17 !important;
+}
+html[data-theme="dark"] body:has(.account-shell) :is(.login-header a,.account-panel h2,.account-form .field label,.account-signed-in strong) {
+  color: #f3f6f4 !important;
+}
+html[data-theme="dark"] body:has(.account-shell) :is(.account-panel > p,.account-signed-in p,.account-signed-in span,.login-footer,.login-back) {
+  color: #bdc8c1 !important;
+}
+html[data-theme="dark"] body:has(.account-shell) .account-form input {
+  color-scheme: dark !important;
+  background: #202923 !important;
+  color: #f2f6f3 !important;
+  border-color: #46544b !important;
+  caret-color: #f2f6f3;
+}
+html[data-theme="dark"] body:has(.account-shell) .account-form input::placeholder {
+  color: #a9b5ad !important;
+  opacity: 1;
+}
+html[data-theme="dark"] body:has(.account-shell) .account-form input:autofill,
+html[data-theme="dark"] body:has(.account-shell) .account-form input:-webkit-autofill,
+html[data-theme="dark"] body:has(.account-shell) .account-form input:-webkit-autofill:hover,
+html[data-theme="dark"] body:has(.account-shell) .account-form input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f2f6f3 !important;
+  -webkit-box-shadow: 0 0 0 1000px #202923 inset !important;
+  box-shadow: 0 0 0 1000px #202923 inset !important;
+  caret-color: #f2f6f3 !important;
+}
+html[data-theme="dark"] body:has(.account-shell) .account-tabs {
+  background: #202923 !important;
+  border-color: #39473f !important;
+}
+html[data-theme="dark"] body:has(.account-shell) .account-tab { color: #c2cdc6 !important; }
+html[data-theme="dark"] body:has(.account-shell) .account-tab.active {
+  background: #303b34 !important;
+  color: #fff !important;
+}
+html[data-theme="dark"] body:has(.account-shell) .provider-button {
+  background: #202923 !important;
+  border-color: #46544b !important;
+  color: #edf2ef !important;
+}
+html[data-theme="dark"] body:has(.account-shell) .account-divider { color: #aab7af !important; }
+html[data-theme="dark"] body:has(.account-shell) .account-divider::before,
+html[data-theme="dark"] body:has(.account-shell) .account-divider::after { background: #39473f !important; }
+html[data-theme="dark"] body:has(.account-shell) .login-status { color: #c3cec7 !important; }
+html[data-theme="dark"] body:has(.account-shell) .login-status.error { color: #ff9fa4 !important; }
+html[data-theme="dark"] body:has(.account-shell) .login-status.success { color: #83d7b4 !important; }
+
+/* Evita superficies blancas y texto ilegible en las vistas oscuras del admin. */
+html[data-theme="dark"] body:has(.admin-layout) {
+  color-scheme: dark !important;
+  background: #101512 !important;
+  color: #edf2ef !important;
+}
+html[data-theme="dark"] body:has(.admin-layout) :is(
+  .admin-primary-actions,.admin-tools-disclosure,.admin-filters,.admin-taxonomy-actions,
+  .orders-delete-toolbar,.table-card,.orders-section,.modal-card,.image-gallery-panel
+) {
+  background: #1a211d !important;
+  color: #edf2ef !important;
+  border-color: #344039 !important;
+}
+html[data-theme="dark"] body:has(.admin-layout) :is(.admin-primary-actions,.admin-tools-disclosure,.admin-filters,.admin-taxonomy-actions,.orders-delete-toolbar) :is(label,strong,span,small,summary) {
+  color: #d8e1db !important;
+}
+html[data-theme="dark"] body:has(.admin-layout) :is(tbody tr,tbody td) {
+  background: #1a211d !important;
+  color: #edf2ef !important;
+  border-color: #344039 !important;
+}
+html[data-theme="dark"] body:has(.admin-layout) tbody tr:hover td { background: #202923 !important; }
+html[data-theme="dark"] body:has(.admin-layout) :is(input,textarea,select,.search,.admin-filter-field select) {
+  color-scheme: dark !important;
+  background: #202923 !important;
+  color: #edf2ef !important;
+  border-color: #46544b !important;
+}
+html[data-theme="dark"] body:has(.admin-layout) :is(.button.secondary,.small-button,.close,.upload-label,.image-gallery-item button,.admin-theme-toggle) {
+  background: #202923 !important;
+  color: #edf2ef !important;
+  border-color: #46544b !important;
+}
+html[data-theme="dark"] body:has(.admin-layout) :is(.button:not(.secondary):not(.danger),#new-product) {
+  background: #b42332 !important;
+  color: #fff !important;
+  border-color: #b42332 !important;
+}
+html[data-theme="dark"] body:has(.admin-layout) :is(.button.secondary,.small-button,.close,.upload-label,.image-gallery-item button,.admin-theme-toggle):hover {
+  background: #2b362e !important;
+  color: #fff !important;
+}
+html[data-theme="dark"] body:has(.admin-layout) :is(.count,.subtle,.pagination,.heading p,td small) { color: #a5b0a9 !important; }
