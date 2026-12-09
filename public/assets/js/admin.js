@@ -219,9 +219,9 @@ async function loadOrders() {
     const paymentStatus = order.payment?.status || order.status || 'pendiente';
     const proofUrl = order.payment?.proofUrl || '';
     const proofActions = proofUrl && paymentStatus !== 'pagado' && order.cancellationRequest?.status !== 'solicitada' && order.status !== 'cancelado'
-      ? \`<button class="small-button success-text" type="button" data-order-payment="pagado" data-order-id="\${escapeHtml(order.id)}">Confirmar pago</button><button class="small-button danger-text" type="button" data-order-payment="rechazado" data-order-id="\${escapeHtml(order.id)}">Rechazar captura</button>\`
+      ? `<button class="small-button success-text" type="button" data-order-payment="pagado" data-order-id="${escapeHtml(order.id)}">Confirmar pago</button><button class="small-button danger-text" type="button" data-order-payment="rechazado" data-order-id="${escapeHtml(order.id)}">Rechazar captura</button>`
       : '';
-    const proofLink = proofUrl ? \`<a class="order-contact" href="\${escapeHtml(proofUrl)}" target="_blank" rel="noopener">Ver captura</a>\` : '<span class="subtle">Sin captura</span>';
+    const proofLink = proofUrl ? `<a class="order-contact" href="${escapeHtml(proofUrl)}" target="_blank" rel="noopener">Ver captura</a>` : '<span class="subtle">Sin captura</span>';
     const cancellationActions = order.cancellationRequest?.status === 'solicitada'
       ? '<div class="order-admin-refund"><strong>Cancelación solicitada</strong><button class="small-button success-text" type="button" data-cancellation-action="approve" data-order-id="' + escapeHtml(order.id) + '">Aprobar cancelación</button><button class="small-button danger-text" type="button" data-cancellation-action="reject" data-order-id="' + escapeHtml(order.id) + '">Rechazar solicitud</button></div>'
       : order.cancellationRequest?.status === 'rechazada' ? '<small>Solicitud de cancelación rechazada</small>' : '';
