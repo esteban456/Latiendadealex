@@ -24,22 +24,13 @@
     <div class="orders-lookup-heading">
       <span class="orders-eyebrow">SEGUIMIENTO</span>
       <h1>Consulta tu pedido</h1>
-      <p>Ingresa el número del pedido y el correo electrónico que usaste al comprar.</p>
+      <p>Tus compras de este navegador y de tu cuenta aparecerán aquí automáticamente.</p>
     </div>
-    <section class="orders-lookup-card">
-      <form id="order-lookup-form">
-        <label for="lookup-order-id">Número del pedido</label>
-        <input id="lookup-order-id" name="id" required autocomplete="off" placeholder="Ej. ALX-ABC123-1234" />
-        <label for="lookup-order-email">Correo de compra</label>
-        <input id="lookup-order-email" name="email" type="email" required autocomplete="email" placeholder="tucorreo@ejemplo.com" />
-        <button class="orders-lookup-submit" type="submit">Consultar pedido</button>
-      </form>
-      <p id="order-lookup-status" class="orders-lookup-status" role="status" aria-live="polite" hidden></p>
-    </section>
-    <section id="order-lookup-result" class="orders-lookup-result" hidden></section>
-    <p class="orders-lookup-help">¿No encuentras el número? Revisa la página de confirmación de compra o contacta la tienda por WhatsApp.</p>
+    <p id="my-orders-status" class="orders-lookup-status" role="status" aria-live="polite">Cargando tus pedidos…</p>
+    <section id="my-orders-list" class="my-orders-list" aria-live="polite"></section>
+    <p class="orders-lookup-help">Si hiciste una compra en otro navegador sin iniciar sesión, vuelve a ese navegador para verla aquí.</p>
   </main>
   <footer class="footer"><div class="wrap"><div class="footer-bottom"><span>© <span data-year></span> La Tienda de Alex</span><a href="continuar-google.html">Mi cuenta</a></div></div></footer>
-  <script type="module" src="assets/js/mis-pedidos.js?v=20261208-orders-dark-fix"></script>
+  <script type="module" src="assets/js/mis-pedidos.js?v=20261208-auto-history1"></script>
 </body>
 </html>

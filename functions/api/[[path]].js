@@ -5,6 +5,7 @@ let googleKeysExpiry = 0;
 const oidcKeysCache = new Map();
 const loginAttempts = new Map();
 let adminSchemaReady = false;
+let orderOwnersSchemaPromise;
 let cachedSessionSecret;
 
 export async function onRequest(context) {
@@ -46,6 +47,7 @@ export async function onRequest(context) {
     if (route === 'POST /api/payment-proof/attach') return attachPaymentProof(request, env);
     if (route === 'POST /api/webhook') return webhook(request, url, env);
     if (route === 'POST /api/lead') return saveLead(request, env);
+    if (route === 'GET /api/my-orders') return listMyOrders(request, env);
     if (route === 'POST /api/order/lookup') return lookupOrder(request, env);
     if (route === 'GET /api/order') return getOrder(url, env);
     return json({ error: 'Ruta no encontrada' }, 404);
@@ -465,8 +467,12 @@ async function adminApi(request, url, env) {
     if (body.confirm !== 'DELETE_ALL_ORDERS') return json({ error: 'Confirmación inválida.' }, 400);
     const cleanupWarning = await deleteAllPaymentProofFiles(env);
     if (cleanupWarning) return json({ error: 'No se borraron los pedidos porque no se pudieron eliminar todos los comprobantes de ImageKit. ' + cleanupWarning }, 502);
-    const result = await env.DB.prepare('DELETE FROM orders').run();
-    return json({ ok: true, deleted: Number(result.meta?.changes || 0) });
+    await ensureOrderOwnersSchema(env.DB);
+    const results = await env.DB.batch([
+      env.DB.prepare('DELETE FROM order_owners'),
+      env.DB.prepare('DELETE FROM orders'),
+    ]);
+    return json({ ok: true, deleted: Number(results[1]?.meta?.changes || 0) });
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/products/bulk') {
     try {
@@ -678,8 +684,12 @@ async function adminDeleteOrder(env, body) {
     const cleanupError = await deletePaymentProofFile(env, payment.proofFileId);
     if (cleanupError) return json({ error: 'No se borró el pedido; primero debe eliminarse su captura. ' + cleanupError }, 502);
   }
-  const result = await db.prepare('DELETE FROM orders WHERE id = ?').bind(id).run();
-  if (!Number(result.meta?.changes || 0)) return json({ error: 'No se pudo borrar el pedido de la base de datos.' }, 500);
+  await ensureOrderOwnersSchema(db);
+  const results = await db.batch([
+    db.prepare('DELETE FROM orders WHERE id = ?').bind(id),
+    db.prepare('DELETE FROM order_owners WHERE order_id = ?').bind(id),
+  ]);
+  if (!Number(results[0]?.meta?.changes || 0)) return json({ error: 'No se pudo borrar el pedido de la base de datos.' }, 500);
   return json({ ok: true, id, proofDeleted: Boolean(payment.proofFileId) });
 }
 
@@ -1194,8 +1204,59 @@ async function checkout(request, env) {
   };
   const proofToken = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   order.proofTokenHash = await hashPaymentProofToken(proofToken);
-  await env.DB.prepare('INSERT INTO orders (id, status, data) VALUES (?, ?, ?)').bind(order.id, order.status, JSON.stringify(order)).run();
-  return json({ manualPayment: true, orderId: order.id, proofToken, total: order.total });
+
+  let guestToken = getCookie(request, 'alx_guest_orders') || '';
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(guestToken)) guestToken = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const ownerKeys = [await hashOrderOwnerKey('guest:' + guestToken)];
+  const signedInUser = await verifyUserSession(request, env).catch(() => null);
+  if (signedInUser?.sub) ownerKeys.push(await hashOrderOwnerKey('account:' + signedInUser.sub));
+  await ensureOrderOwnersSchema(env.DB);
+  const statements = [
+    env.DB.prepare('INSERT INTO orders (id, status, data) VALUES (?, ?, ?)').bind(order.id, order.status, JSON.stringify(order)),
+    ...ownerKeys.map((ownerKey) => env.DB.prepare('INSERT OR IGNORE INTO order_owners (owner_key, order_id) VALUES (?, ?)').bind(ownerKey, order.id)),
+  ];
+  await env.DB.batch(statements);
+  const headers = guestToken === getCookie(request, 'alx_guest_orders')
+    ? {}
+    : { 'Set-Cookie': [cookie('alx_guest_orders', guestToken, request, 60 * 60 * 24 * 365, true)] };
+  return json({ manualPayment: true, orderId: order.id, proofToken, total: order.total }, 200, headers);
+}
+
+async function ensureOrderOwnersSchema(db) {
+  if (!orderOwnersSchemaPromise) {
+    orderOwnersSchemaPromise = (async () => {
+      await db.prepare('CREATE TABLE IF NOT EXISTS order_owners (owner_key TEXT NOT NULL, order_id TEXT NOT NULL, PRIMARY KEY (owner_key, order_id))').run();
+      await db.prepare('CREATE INDEX IF NOT EXISTS idx_order_owners_order_id ON order_owners(order_id)').run();
+    })().catch((error) => {
+      orderOwnersSchemaPromise = null;
+      throw error;
+    });
+  }
+  return orderOwnersSchemaPromise;
+}
+
+async function hashOrderOwnerKey(value) {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(String(value || '')));
+  return toBase64Url(new Uint8Array(digest));
+}
+
+async function listMyOrders(request, env) {
+  if (!env.DB) return json({ error: 'No está disponible el historial de pedidos.' }, 503);
+  const ownerKeys = [];
+  const guestToken = getCookie(request, 'alx_guest_orders') || '';
+  if (/^[A-Za-z0-9_-]{40,60}$/.test(guestToken)) ownerKeys.push(await hashOrderOwnerKey('guest:' + guestToken));
+  const user = await verifyUserSession(request, env);
+  if (user?.sub) ownerKeys.push(await hashOrderOwnerKey('account:' + user.sub));
+  if (!ownerKeys.length) return json({ orders: [] });
+  await ensureOrderOwnersSchema(env.DB);
+  const placeholders = ownerKeys.map(() => '?').join(',');
+  const rows = await env.DB.prepare(
+    `SELECT DISTINCT o.data FROM order_owners m JOIN orders o ON o.id = m.order_id WHERE m.owner_key IN (${placeholders}) ORDER BY o.rowid DESC LIMIT 50`,
+  ).bind(...ownerKeys).all();
+  const orders = (rows.results || []).map((row) => JSON.parse(row.data))
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    .map(publicOrder);
+  return json({ orders });
 }
 
 async function hashPaymentProofToken(token) {
