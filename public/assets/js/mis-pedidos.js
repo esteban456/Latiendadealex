@@ -31,8 +31,8 @@ function renderOrder(order) {
   const date = order.createdAt ? new Date(order.createdAt).toLocaleString('es-CO') : '—';
   return '<article class="orders-lookup-result">'
     + '<div class="orders-result-top"><div><span class="orders-eyebrow">PEDIDO</span><h2>' + escapeHtml(order.id) + '</h2></div><time>' + escapeHtml(date) + '</time></div>'
-    + '<div class="orders-status-grid"><article><span>Pago</span><strong>' + escapeHtml(payLabels[order.paymentStatus] || order.paymentStatus || 'Pendiente') + '</strong></section>'
-    + '<section><span>Entrega</span><strong>' + escapeHtml(deliveryLabels[order.fulfillmentStatus] || 'Pedido recibido') + '</strong></section></div>'
+    + '<div class="orders-status-grid"><article><span>Pago</span><strong>' + escapeHtml(payLabels[order.paymentStatus] || order.paymentStatus || 'Pendiente') + '</strong></article>'
+    + '<article><span>Entrega</span><strong>' + escapeHtml(deliveryLabels[order.fulfillmentStatus] || 'Pedido recibido') + '</strong></article></div>'
     + '<ul class="orders-result-lines">' + products + '</ul>'
     + '<div class="orders-result-total"><span>Total</span><strong>' + money(order.total) + '</strong></div>'
     + '</article>';
