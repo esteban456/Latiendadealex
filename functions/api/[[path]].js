@@ -784,7 +784,7 @@ async function adminUpdateOrderStatus(db, body) {
     order.status = 'cancelado';
     order.canceledAt = order.canceledAt || now;
     order.cancelReason = 'Cancelado por el administrador';
-    order.cancellationRequest = order.cancellationRequest || { status: 'admin_cancelled', reviewedAt: now };
+    order.cancellationRequest = order.cancellationRequest?.status === 'solicitada' ? { ...order.cancellationRequest, status: 'aprobada', reviewedAt: now } : (order.cancellationRequest || { status: 'admin_cancelled', reviewedAt: now });
     if (paid) {
       order.refund = order.refund || { status: 'pendiente', amount: Number(order.total) || 0, refundedAmount: 0, payments: [], requestedAt: now };
     } else {
