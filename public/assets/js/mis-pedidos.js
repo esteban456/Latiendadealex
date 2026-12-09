@@ -1,17 +1,20 @@
-import { $, escapeHtml, initMobileAppNavigation, money } from './core.js?v=20261208-theme-orders';
+import { $, escapeHtml, initMobileAppNavigation, money } from './core.js?v=20261209-order-center';
 
 initMobileAppNavigation();
 $('[data-year]').textContent = new Date().getFullYear();
 const status = $('#my-orders-status');
 const list = $('#my-orders-list');
+const search = $('#orders-search');
+const state = { orders: [], filter: 'todos', query: '', whatsapp: '573124885850' };
 const payLabels = {
   pendiente: 'Pendiente de pago',
-  pendiente_comprobante: 'Falta enviar el comprobante',
-  comprobante_enviado: 'Comprobante recibido, en revisión',
+  pendiente_comprobante: 'Pendiente de comprobante',
+  comprobante_enviado: 'Comprobante recibido · en revisión',
   comprobante_rechazado: 'Comprobante rechazado',
   pagado: 'Pago confirmado',
   rechazado: 'Pago rechazado',
   fallido: 'Pago fallido',
+  cancelado: 'Cancelado',
   demo: 'Pedido de demostración',
 };
 const deliveryLabels = {
@@ -22,22 +25,85 @@ const deliveryLabels = {
   cancelado: 'Cancelado',
 };
 
+function normalizeStatus(order) {
+  if (order.status === 'cancelado' || order.fulfillmentStatus === 'cancelado') return 'cancelado';
+  if (order.fulfillmentStatus === 'entregado') return 'entregado';
+  if (order.fulfillmentStatus === 'enviado') return 'enviado';
+  if (order.fulfillmentStatus === 'preparando') return 'procesando';
+  return 'pendientes';
+}
+function statusText(order) {
+  if (normalizeStatus(order) === 'cancelado') return 'Pedido cancelado';
+  if (order.status === 'pagado' && order.fulfillmentStatus === 'pendiente') return 'Pago confirmado · Pedido recibido';
+  return deliveryLabels[order.fulfillmentStatus] || 'Pedido recibido';
+}
+function statusClass(order) { return normalizeStatus(order); }
+function orderDate(value) {
+  if (!value) return 'Fecha no disponible';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Fecha no disponible' : new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+function progress(order) {
+  const current = normalizeStatus(order);
+  if (current === 'cancelado') return '<div class="order-progress is-cancelled"><span>Pedido cancelado</span></div>';
+  const steps = [
+    ['pendientes', 'Recibido'],
+    ['procesando', 'Preparando'],
+    ['enviado', 'Enviado'],
+    ['entregado', 'Entregado'],
+  ];
+  const index = current === 'pendientes' ? 0 : current === 'procesando' ? 1 : current === 'enviado' ? 2 : 3;
+  return '<ol class="order-progress">' + steps.map((step, i) =>
+    '<li class="' + (i <= index ? 'is-done' : '') + (i === index ? ' is-current' : '') + '"><span></span><small>' + step[1] + '</small></li>',
+  ).join('') + '</ol>';
+}
+function waLink(order, reason = 'Necesito ayuda con mi pedido') {
+  const text = encodeURIComponent(reason + ' ' + order.id);
+  return 'https://wa.me/' + state.whatsapp + '?text=' + text;
+}
 function renderOrder(order) {
-  const products = (order.lines || []).map((line) => {
+  const currentStatus = normalizeStatus(order);
+  const lines = (order.lines || []);
+  const products = lines.map((line) => {
     const qty = Math.max(1, Number(line.qty) || 1);
     const amount = Number(line.total) || (Number(line.unitPrice) || 0) * qty;
-    return '<li><span>' + escapeHtml(line.name || 'Producto') + ' × ' + qty + '</span><strong>' + money(amount) + '</strong></li>';
+    const image = line.image ? '<img src="' + escapeHtml(line.image) + '" alt="" loading="lazy" />' : '<span class="order-item-placeholder" aria-hidden="true">📦</span>';
+    const variant = line.variant ? '<small>' + escapeHtml(line.variant) + '</small>' : '';
+    return '<li class="order-item">' + image + '<div class="order-item-copy"><strong>' + escapeHtml(line.name || 'Producto') + '</strong>' + variant + '<span>Cantidad: ' + qty + '</span></div><strong class="order-item-price">' + money(amount) + '</strong></li>';
   }).join('');
-  const date = order.createdAt ? new Date(order.createdAt).toLocaleString('es-CO') : '—';
-  return '<article class="orders-lookup-result">'
-    + '<div class="orders-result-top"><div><span class="orders-eyebrow">PEDIDO</span><h2>' + escapeHtml(order.id) + '</h2></div><time>' + escapeHtml(date) + '</time></div>'
-    + '<div class="orders-status-grid"><article><span>Pago</span><strong>' + escapeHtml(payLabels[order.paymentStatus] || order.paymentStatus || 'Pendiente') + '</strong></article>'
-    + '<article><span>Entrega</span><strong>' + escapeHtml(deliveryLabels[order.fulfillmentStatus] || 'Pedido recibido') + '</strong></article></div>'
-    + '<ul class="orders-result-lines">' + products + '</ul>'
-    + '<div class="orders-result-total"><span>Total</span><strong>' + money(order.total) + '</strong></div>'
+  const cancelButton = order.cancellationAllowed
+    ? '<button class="order-action order-action-cancel" type="button" data-cancel-order="' + escapeHtml(order.id) + '">Cancelar pedido</button>'
+    : '';
+  const contactButton = currentStatus !== 'cancelado'
+    ? '<a class="order-action" href="' + waLink(order) + '" target="_blank" rel="noopener">Ayuda con este pedido</a>'
+    : '';
+  const payText = payLabels[order.paymentStatus] || order.paymentStatus || 'Pendiente de pago';
+  return '<article class="customer-order" data-order-card data-status="' + currentStatus + '" data-search="' + escapeHtml([order.id, order.customer?.name, order.customer?.city, ...lines.map((line) => line.name)].filter(Boolean).join(' ').toLowerCase()) + '">'
+    + '<header class="customer-order-header"><div><span class="orders-eyebrow">PEDIDO</span><h2>' + escapeHtml(order.id) + '</h2><time>' + escapeHtml(orderDate(order.createdAt)) + '</time></div><span class="order-status-pill status-' + statusClass(order) + '">' + escapeHtml(statusText(order)) + '</span></header>'
+    + progress(order)
+    + '<div class="customer-order-summary"><div><span>Artículos</span><strong>' + lines.reduce((sum, line) => sum + Math.max(1, Number(line.qty) || 1), 0) + '</strong></div><div><span>Pago</span><strong>' + escapeHtml(payText) + '</strong></div><div><span>Total</span><strong>' + money(order.total) + '</strong></div></div>'
+    + '<details class="order-details"><summary>Ver artículos y detalles</summary><ul class="order-items">' + products + '</ul><div class="order-shipping"><span>Entrega</span><strong>' + escapeHtml(order.customer?.city || 'Datos registrados al comprar') + '</strong></div></details>'
+    + '<footer class="customer-order-actions">' + (cancelButton ? cancelButton : '') + contactButton + (currentStatus === 'cancelado' ? '<span class="order-cancel-note">Cancelado ' + escapeHtml(orderDate(order.canceledAt)) + '</span>' : '') + '</footer>'
     + '</article>';
 }
-
+function renderOrders() {
+  const visible = state.orders.filter((order) => {
+    const statusMatches = state.filter === 'todos' || normalizeStatus(order) === state.filter;
+    const text = [order.id, order.customer?.name, order.customer?.city, ...(order.lines || []).map((line) => line.name)].filter(Boolean).join(' ').toLowerCase();
+    return statusMatches && text.includes(state.query);
+  });
+  if (!state.orders.length) {
+    status.hidden = false;
+    status.className = 'orders-lookup-status orders-empty-state';
+    status.innerHTML = 'Todavía no hay pedidos asociados a este navegador o cuenta.<br /><a class="orders-lookup-submit my-orders-empty-link" href="catalogo.html">Explorar el catálogo</a>';
+    list.innerHTML = '';
+    return;
+  }
+  status.hidden = visible.length > 0;
+  status.className = 'orders-lookup-status';
+  status.textContent = visible.length ? '' : 'No encontramos pedidos con ese filtro.';
+  list.innerHTML = visible.map(renderOrder).join('');
+}
 async function linkOlderBrowserOrders() {
   const prefix = 'alx.orderProof.';
   let orders = [];
@@ -49,28 +115,77 @@ async function linkOlderBrowserOrders() {
   } catch { return; }
   if (!orders.length) return;
   await fetch('/api/my-orders/claim', {
-    method: 'POST',
-    credentials: 'same-origin',
+    method: 'POST', credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ orders }),
   });
 }
-
 async function loadOrders() {
   try {
     await linkOlderBrowserOrders().catch(() => {});
-    const response = await fetch('/api/my-orders', { credentials: 'same-origin', cache: 'no-store' });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'No se pudieron cargar tus pedidos.');
-    if (!data.orders?.length) {
-      status.textContent = 'Aún no hay pedidos guardados para este navegador o cuenta.';
-      list.innerHTML = '<a class="orders-lookup-submit my-orders-empty-link" href="catalogo.html">Explorar el catálogo</a>';
-      return;
+    const [ordersResponse, configResponse] = await Promise.all([
+      fetch('/api/my-orders', { credentials: 'same-origin', cache: 'no-store' }),
+      fetch('/api/config', { cache: 'no-store' }).catch(() => null),
+    ]);
+    const data = await ordersResponse.json().catch(() => ({}));
+    if (!ordersResponse.ok) throw new Error(data.error || 'No se pudieron cargar tus pedidos.');
+    state.orders = Array.isArray(data.orders) ? data.orders : [];
+    if (configResponse?.ok) {
+      const config = await configResponse.json().catch(() => ({}));
+      const phone = String(config.store?.whatsapp || '').replace(/\D/g, '');
+      if (phone) state.whatsapp = phone;
     }
-    status.hidden = true;
-    list.innerHTML = data.orders.map(renderOrder).join('');
+    renderOrders();
   } catch (error) {
+    status.hidden = false;
+    status.className = 'orders-lookup-status';
     status.textContent = error.message || 'No se pudieron cargar tus pedidos.';
   }
 }
+search.addEventListener('input', () => {
+  state.query = search.value.trim().toLowerCase();
+  renderOrders();
+});
+document.querySelectorAll('[data-order-filter]').forEach((button) => {
+  button.addEventListener('click', () => {
+    state.filter = button.dataset.orderFilter || 'todos';
+    document.querySelectorAll('[data-order-filter]').forEach((tab) => {
+      const active = tab === button;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+    renderOrders();
+  });
+});
+list.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-cancel-order]');
+  if (!button) return;
+  const orderId = button.dataset.cancelOrder;
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order) return;
+  const confirmed = window.confirm('¿Cancelar el pedido ' + orderId + '? Solo se pueden cancelar pedidos que aún no tienen un comprobante en revisión ni han sido enviados.');
+  if (!confirmed) return;
+  button.disabled = true;
+  button.textContent = 'Cancelando…';
+  try {
+    const response = await fetch('/api/my-orders/cancel', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: orderId }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'No se pudo cancelar el pedido.');
+    state.orders = state.orders.map((item) => item.id === orderId ? data.order : item);
+    renderOrders();
+    status.hidden = false;
+    status.className = 'orders-lookup-status orders-cancel-success';
+    status.textContent = data.alreadyCanceled ? 'Este pedido ya estaba cancelado.' : 'Pedido cancelado. Si alcanzaste a realizar una transferencia, comunícate con la tienda para revisar el caso.';
+  } catch (error) {
+    status.hidden = false;
+    status.className = 'orders-lookup-status orders-cancel-error';
+    status.textContent = error.message || 'No se pudo cancelar el pedido.';
+    button.disabled = false;
+    button.textContent = 'Cancelar pedido';
+  }
+});
 loadOrders();
