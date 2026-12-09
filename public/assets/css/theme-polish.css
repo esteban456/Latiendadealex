@@ -396,3 +396,15 @@ html[data-theme="dark"] body:has(.customer-orders) .orders-cancel-error { border
   .order-action { flex:1 1 auto; }
   .order-action-cancel { margin-left:0; }
 }
+
+
+/* Solicitudes de cancelación y reembolsos. */
+.order-status-pill.status-solicitada { border-color:#e7d4a6; background:#fff8e9; color:#765316; }
+.order-refund-note { margin:0; padding:12px 20px; border-top:1px solid #edf0ed; background:#f7faf8; color:#3f594a; font-size:.86rem; overflow-wrap:anywhere; }
+.order-admin-refund { display:grid; gap:6px; margin-top:8px; min-width:150px; }
+.order-admin-refund strong { color:#9a5a11; font-size:.78rem; }
+.order-admin-refund small { color:#66736c; overflow-wrap:anywhere; }
+html[data-theme="dark"] body:has(.customer-orders) .order-status-pill.status-solicitada { border-color:#65512e; background:#302817; color:#f3cd85; }
+html[data-theme="dark"] body:has(.customer-orders) .order-refund-note { border-color:#344039; background:#202923; color:#d3e0d7; }
+html[data-theme="dark"] body:has(.admin-layout) .order-admin-refund strong { color:#f2cf8a !important; }
+html[data-theme="dark"] body:has(.admin-layout) .order-admin-refund small { color:#a5b0a9 !important; }
