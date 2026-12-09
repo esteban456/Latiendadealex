@@ -1506,6 +1506,7 @@ async function webhook(request, url, env) {
   const row = await env.DB.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
   if (!row) return json({ received: true });
   const order = JSON.parse(row.data);
+  if (order.status === 'cancelado') return json({ received: true, ignored: true });
   const approved = payment.status === 'approved';
   order.payment = { provider: 'mercadopago', paymentId: payment.id, status: payment.status, statusDetail: payment.status_detail, paidAt: approved ? new Date().toISOString() : null };
   if (approved) order.status = 'pagado';
