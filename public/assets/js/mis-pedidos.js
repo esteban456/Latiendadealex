@@ -87,9 +87,9 @@ function renderOrder(order) {
     ? '<p class="order-refund-note">La tienda está revisando tu solicitud. Te avisaremos aquí cuando se resuelva.</p>'
     : '';
   const refundNote = order.refund?.status === 'pendiente'
-    ? '<p class="order-refund-note">Reembolso pendiente: ' + money(order.refund.amount) + '. La tienda debe realizar y registrar la devolución.</p>'
+    ? '<p class="order-refund-note">Reembolso pendiente: ya se registraron ' + money(order.refund.refundedAmount || 0) + ' de ' + money(order.refund.amount) + '. La tienda actualizará el saldo restante cuando realice otra devolución.</p>'
     : order.refund?.status === 'completado'
-      ? '<p class="order-refund-note">Reembolso registrado: ' + money(order.refund.amount) + (order.refund.method ? ' · ' + escapeHtml(order.refund.method) : '') + (order.refund.reference ? ' · Referencia ' + escapeHtml(order.refund.reference) : '') + '.</p>'
+      ? '<p class="order-refund-note">Reembolso completo registrado: ' + money(order.refund.refundedAmount || order.refund.amount) + (Array.isArray(order.refund.payments) ? order.refund.payments.map((item) => ' · ' + escapeHtml(item.method || '') + ' · Ref. ' + escapeHtml(item.reference || '')).join('') : '') + '.</p>'
       : '';
   const payText = payLabels[order.paymentStatus] || order.paymentStatus || 'Pendiente de pago';
   return '<article class="customer-order" data-order-card data-status="' + currentStatus + '" data-search="' + escapeHtml([order.id, order.customer?.name, order.customer?.city, ...lines.map((line) => line.name)].filter(Boolean).join(' ').toLowerCase()) + '">'
