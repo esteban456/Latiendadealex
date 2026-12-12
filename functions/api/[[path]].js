@@ -813,19 +813,25 @@ async function adminBulkSave(db, body) {
   if (!rows.length) return json({ error: 'El archivo no contiene productos válidos.' }, 400);
   if (rows.length > 100) return json({ error: 'Puedes importar máximo 100 productos por lote.' }, 400);
   const results = [];
-  let skipped = 0;
+  let skippedBySku = 0;
+  let skippedByNameCategory = 0;
   for (let index = 0; index < rows.length; index += 1) {
     const item = rows[index] && typeof rows[index] === 'object' ? { ...rows[index], csrf: body.csrf } : {};
     try {
-      // El SKU identifica el producto: si ya existe, no modificarlo ni duplicarlo.
-      const sku = clean(item.sku || item.reference, 120);
-      if (sku) {
-        const existing = await db.prepare("SELECT id FROM products WHERE json_extract(data, '$.sku') = ? LIMIT 1").bind(sku).first();
-        if (existing?.id) {
-          skipped += 1;
-          results.push({ row: index + 2, ok: true, skipped: true, id: existing.id });
-          continue;
-        }
+      // El SKU es la clave principal; si viene vacío, se usa nombre y categoría.
+      // La comparación ignora mayúsculas/minúsculas y espacios externos.
+      const sku = clean(item.sku || item.reference, 120).trim().replace(/\s+/g, ' ').toUpperCase();
+      const name = clean(item.name, 200).trim().replace(/\s+/g, ' ').toUpperCase();
+      const category = clean(item.category, 100).trim().replace(/\s+/g, ' ').toUpperCase();
+      const existing = await db.prepare(
+        "SELECT id FROM products WHERE (? <> '' AND UPPER(TRIM(json_extract(data, '$.sku'))) = ?) OR (? = '' AND ? <> '' AND ? <> '' AND UPPER(TRIM(json_extract(data, '$.name'))) = ? AND UPPER(TRIM(json_extract(data, '$.categories[0].name'))) = ?) LIMIT 1",
+      ).bind(sku, sku, sku, name, category, name, category).first();
+      if (existing?.id) {
+        const duplicateBy = sku ? 'sku' : 'name_category';
+        if (duplicateBy === 'sku') skippedBySku += 1;
+        else skippedByNameCategory += 1;
+        results.push({ row: index + 2, ok: true, skipped: true, duplicateBy, id: existing.id });
+        continue;
       }
       const response = await adminSave(db, item, false);
       const data = await response.json();
@@ -836,9 +842,10 @@ async function adminBulkSave(db, body) {
     }
   }
   const failed = results.filter((item) => !item.ok);
+  const skipped = skippedBySku + skippedByNameCategory;
   const added = results.filter((item) => item.ok && !item.skipped).length;
   if (added) await refreshCatalogMeta(db);
-  return json({ ok: failed.length === 0, processed: added, skipped, failed: failed.length, results });
+  return json({ ok: failed.length === 0, processed: added, skipped, skippedBySku, skippedByNameCategory, failed: failed.length, results });
 }
 
 async function adminSave(db, body, refreshMeta = true) {
