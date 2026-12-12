@@ -27,7 +27,7 @@
   };
 
   function normalize(value) {
-    return String(value ?? '').replace(/^\\uFEFF/, '').trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[ _-]+/g, ' ');
+    return String(value ?? '').replace(/^\uFEFF/, '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[ _-]+/g, ' ');
   }
 
   const canonicalCatalogs = [
@@ -61,7 +61,7 @@
     const dot = text.lastIndexOf('.');
     if (comma >= 0 && dot >= 0) {
       const decimal = comma > dot ? ',' : '.';
-      text = text.replace(decimal === ',' ? /\\./g : /,/g, '').replace(decimal, '.');
+      text = text.replace(decimal === ',' ? /\./g : /,/g, '').replace(decimal, '.');
     } else if (comma >= 0) {
       const decimals = text.length - comma - 1;
       text = decimals === 3 ? text.replace(/,/g, '') : text.replace(',', '.');
