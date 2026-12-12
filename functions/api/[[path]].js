@@ -448,6 +448,10 @@ async function adminApi(request, url, env) {
     try { return await adminSaveImageKitPublicKey(env.DB, body); }
     catch (error) { console.error('adminSaveImageKitPublicKey error:', error); return json({ error: 'No se pudo guardar la clave pública. ' + String(error?.message || error).slice(0, 180) }, 500); }
   }
+  if (request.method === 'POST' && url.pathname === '/api/admin/categories/image-upload') {
+    try { return await adminSaveCategoryImage(env, body); }
+    catch (error) { console.error('adminSaveCategoryImage error:', error); return json({ error: 'No se pudo guardar la imagen del catálogo. ' + String(error?.message || error).slice(0, 180) }, 500); }
+  }
   if (request.method === 'POST' && url.pathname === '/api/admin/categories') {
     try { return await adminCreateCategory(env.DB, body); }
     catch (error) { console.error('adminCreateCategory error:', error); return json({ error: 'No se pudo crear el catálogo. ' + String(error?.message || error).slice(0, 180) }, 500); }
@@ -1101,6 +1105,27 @@ async function adminDeleteAllImages(env) {
   }
   await refreshCatalogMeta(env.DB);
   return json({ ok: true, done: true, deletedImages: 0, productsUpdated: updates.length });
+}
+
+async function adminSaveCategoryImage(env, body) {
+  if (!env.DB) return json({ error: 'No está disponible la base de datos D1.' }, 503);
+  const name = clean(body.name, 100);
+  if (!name) return json({ error: 'Elige un catálogo.' }, 400);
+  const row = await env.DB.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
+  let catalog = {};
+  try { catalog = row?.data ? JSON.parse(row.data) : {}; } catch { catalog = {}; }
+  const categories = Array.isArray(catalog.categories) ? catalog.categories : [];
+  let category = categories.find((item) => normalize(item?.name) === normalize(name));
+  if (!category) { category = { name }; categories.push(category); }
+  const uploadedResponse = await uploadImage(env, body);
+  const uploaded = await uploadedResponse.json().catch(() => ({}));
+  if (!uploadedResponse.ok || !uploaded.image) return json({ error: uploaded.error || 'ImageKit no pudo guardar la imagen.' }, uploadedResponse.status || 502);
+  const previousImage = category.image || '';
+  category.image = uploaded.image;
+  catalog.categories = categories;
+  await env.DB.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").bind(JSON.stringify(catalog)).run();
+  const cleanup = previousImage ? await deleteReplacedImageKitFiles(env, [previousImage]) : { deleted: 0, failed: 0 };
+  return json({ ok: true, name: category.name, image: category.image, cleanup });
 }
 
 async function adminSaveImageKitPublicKey(db, body) {
