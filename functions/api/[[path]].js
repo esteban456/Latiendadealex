@@ -820,9 +820,9 @@ async function adminBulkSave(db, body) {
     try {
       // El SKU es la clave principal; si viene vacío, se usa nombre y categoría.
       // La comparación ignora mayúsculas/minúsculas y espacios externos.
-      const sku = clean(item.sku || item.reference, 120).trim().replace(/\s+/g, ' ').toUpperCase();
-      const name = clean(item.name, 200).trim().replace(/\s+/g, ' ').toUpperCase();
-      const category = clean(item.category, 100).trim().replace(/\s+/g, ' ').toUpperCase();
+      const sku = clean(item.sku || item.reference, 120).trim().toUpperCase();
+      const name = clean(item.name, 200).trim().toUpperCase();
+      const category = clean(item.category, 100).trim().toUpperCase();
       const existing = await db.prepare(
         "SELECT id FROM products WHERE (? <> '' AND UPPER(TRIM(json_extract(data, '$.sku'))) = ?) OR (? = '' AND ? <> '' AND ? <> '' AND UPPER(TRIM(json_extract(data, '$.name'))) = ? AND UPPER(TRIM(json_extract(data, '$.categories[0].name'))) = ?) LIMIT 1",
       ).bind(sku, sku, sku, name, category, name, category).first();
