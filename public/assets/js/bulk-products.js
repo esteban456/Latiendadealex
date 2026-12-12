@@ -3,6 +3,8 @@
   const modal = $('#bulk-products-modal');
   if (!modal) return;
   let rows = [];
+  let previewPage = 0;
+  const previewPageSize = 100;
 
   const aliases = {
     name: ['nombre', 'nombre producto', 'name', 'producto', 'product'],
@@ -25,7 +27,7 @@
   };
 
   function normalize(value) {
-    return String(value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[ _-]+/g, ' ');
+    return String(value ?? '').replace(/^\\uFEFF/, '').trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[ _-]+/g, ' ');
   }
 
   const canonicalCatalogs = [
@@ -52,11 +54,22 @@
   }
 
   function number(value, fallback = 0) {
-    const text = String(value ?? '').trim().replace(/\s/g, '');
+    if (typeof value === 'number') return Number.isFinite(value) ? value : fallback;
+    let text = String(value ?? '').trim().replace(/[^0-9,.-]/g, '');
     if (!text) return fallback;
-    const parsed = text.includes(',') && text.includes('.')
-      ? Number(text.replace(/\./g, '').replace(',', '.'))
-      : Number(text.replace(',', '.'));
+    const comma = text.lastIndexOf(',');
+    const dot = text.lastIndexOf('.');
+    if (comma >= 0 && dot >= 0) {
+      const decimal = comma > dot ? ',' : '.';
+      text = text.replace(decimal === ',' ? /\\./g : /,/g, '').replace(decimal, '.');
+    } else if (comma >= 0) {
+      const decimals = text.length - comma - 1;
+      text = decimals === 3 ? text.replace(/,/g, '') : text.replace(',', '.');
+    } else if (dot >= 0) {
+      const parts = text.split('.');
+      text = parts.length > 2 || parts[parts.length - 1].length === 3 ? parts.join('') : text;
+    }
+    const parsed = Number(text);
     return Number.isFinite(parsed) ? parsed : fallback;
   }
 
@@ -90,6 +103,7 @@
     const variationPrice = number(pick(record, aliases.variationPrice));
     const credit = String(pick(record, aliases.credit)).toLowerCase();
     return {
+      sourceRow: Number(record.__sourceRow) || 0,
       name, sku, brand,
       cost, price, discountPrice, active, category,
       description: String(pick(record, aliases.description) || '').trim().slice(0, 500),
@@ -122,7 +136,16 @@
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: 'array' });
       const first = workbook.Sheets[workbook.SheetNames[0]];
-      return XLSX.utils.sheet_to_json(first, { defval: '' });
+      const matrix = XLSX.utils.sheet_to_json(first, { header: 1, defval: '', raw: true, blankrows: true });
+      const knownNames = aliases.name.map(normalize);
+      const headerIndex = matrix.findIndex((line) => line.some((cell) => knownNames.includes(normalize(cell))));
+      if (headerIndex < 0) throw new Error('No encontré la columna NOMBRE PRODUCTO en la primera hoja. Revisa los encabezados del Excel.');
+      const headers = matrix[headerIndex].map((header) => String(header ?? '').trim());
+      return matrix.slice(headerIndex + 1).map((values, offset) => {
+        const record = Object.fromEntries(headers.map((header, index) => [header, values[index] ?? '']));
+        record.__sourceRow = headerIndex + offset + 2;
+        return record;
+      });
     }
     return csvRows(await file.text());
   }
@@ -135,15 +158,31 @@
   function render() {
     const preview = $('#bulk-products-preview');
     const valid = rows.filter((item) => item.name && item.category && (item.cost > 0 || item.price > 0 || item.discountPrice > 0));
+    const invalid = rows.length - valid.length;
+    const pageCount = Math.max(1, Math.ceil(rows.length / previewPageSize));
+    previewPage = Math.min(previewPage, pageCount - 1);
+    const start = previewPage * previewPageSize;
+    const visibleRows = rows.slice(start, start + previewPageSize);
     $('#bulk-products-summary').textContent = rows.length
-      ? `${rows.length} filas detectadas; ${valid.length} listas para importar.`
+      ? `${rows.length} filas con datos: ${valid.length} listas para importar y ${invalid} para revisar. Mostrando ${start + 1}–${Math.min(start + previewPageSize, rows.length)}.`
       : 'Aún no has seleccionado un archivo.';
-    preview.innerHTML = rows.map((item, index) => {
+    preview.innerHTML = visibleRows.map((item, index) => {
       const ok = item.name && item.category && (item.cost > 0 || item.price > 0 || item.discountPrice > 0);
       const reason = ok ? 'Lista' : (!item.name ? 'Falta nombre' : !item.category ? 'Falta categoría' : 'Precio inválido');
-      return `<tr><td>${index + 2}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.category)}</td><td>${item.cost ? item.cost.toLocaleString('es-CO') : '—'}</td><td class="${ok ? '' : 'danger-text'}">${reason}</td></tr>`;
+      const rowNumber = item.sourceRow || start + index + 2;
+      return `<tr><td>${rowNumber}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.category)}</td><td>${item.cost ? item.cost.toLocaleString('es-CO') : '—'}</td><td class="${ok ? '' : 'danger-text'}">${reason}</td></tr>`;
     }).join('');
     $('#bulk-products-preview-wrap').hidden = !rows.length;
+    let pager = $('#bulk-products-pager');
+    if (!pager) {
+      pager = document.createElement('div');
+      pager.id = 'bulk-products-pager';
+      pager.className = 'form-actions';
+      $('#bulk-products-preview-wrap').append(pager);
+    }
+    pager.innerHTML = `<span class="subtle">Página ${previewPage + 1} de ${pageCount}</span><button type="button" class="button secondary" data-page="prev" ${previewPage === 0 ? 'disabled' : ''}>Anterior</button><button type="button" class="button secondary" data-page="next" ${previewPage >= pageCount - 1 ? 'disabled' : ''}>Siguiente</button>`;
+    pager.querySelector('[data-page="prev"]').onclick = () => { previewPage -= 1; render(); };
+    pager.querySelector('[data-page="next"]').onclick = () => { previewPage += 1; render(); };
     $('#bulk-products-submit').disabled = valid.length === 0;
   }
 
@@ -153,7 +192,7 @@
 
   function close() {
     modal.hidden = true; document.body.classList.remove('modal-open');
-    rows = []; $('#bulk-products-file').value = ''; message(''); render();
+    rows = []; previewPage = 0; $('#bulk-products-file').value = ''; message(''); render();
   }
 
   $('#bulk-products-open').addEventListener('click', () => { modal.hidden = false; document.body.classList.add('modal-open'); });
@@ -166,6 +205,7 @@
       if (file.size > 2_000_000) throw new Error('El archivo no puede superar 2 MB.');
       const records = await readFile(file);
       const nonEmptyRecords = records.filter((record) => Object.values(record || {}).some((value) => String(value ?? '').trim() !== ''));
+      previewPage = 0;
       rows = nonEmptyRecords.map(toProduct);
       const skipped = records.length - nonEmptyRecords.length;
       if (skipped) message(`Se omitieron ${skipped} filas vacías.`);
