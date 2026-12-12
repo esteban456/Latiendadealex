@@ -519,10 +519,13 @@ function categoryNavKey(value) {
   return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 }
 function productMatchesCategory(product, name) {
-  const key = categoryNavKey(name);
+  const aliases = categoryNavKey(name) === categoryNavKey('Celulares')
+    ? ['IPhone', 'Celulares Exhibición', 'Crédito Android']
+    : categoryNavKey(name) === categoryNavKey('Ferretería') ? ['Maquinaria'] : [];
+  const keys = [name, ...aliases].map(categoryNavKey);
   return (product.categories || []).some((item) => {
     const value = categoryNavKey(typeof item === 'string' ? item : item?.name);
-    return value === key || value.startsWith(key);
+    return keys.some((key) => value === key || value.startsWith(key));
   });
 }
 function renderCategoryBrowser(catalog) {
