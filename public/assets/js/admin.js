@@ -544,11 +544,9 @@ $('#category-image-category').addEventListener('change', () => {
   $('#category-image-save').disabled = true;
   paintCategoryImagePreview(savedCategoryImage($('#category-image-category').value));
 });
-$('#category-image-file').addEventListener('change', async (event) => {
-  const file = event.target.files?.[0];
-  event.target.value = '';
+async function prepareCategoryImage(file) {
   if (!file) return;
-  if (!file.type.startsWith('image/')) return categoryImageMessage('Elige un archivo de imagen JPG, PNG o WebP.', 'error');
+  if (!file.type.startsWith('image/')) return categoryImageMessage('Elige o pega una imagen JPG, PNG o WebP.', 'error');
   try {
     categoryImageMessage('Preparando imagen…');
     const bitmap = await createImageBitmap(file);
@@ -574,6 +572,29 @@ $('#category-image-file').addEventListener('change', async (event) => {
     paintCategoryImagePreview(savedCategoryImage($('#category-image-category').value));
     categoryImageMessage(error.message || 'No se pudo procesar la imagen.', 'error');
   }
+}
+$('#category-image-file').addEventListener('change', async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  await prepareCategoryImage(file);
+});
+
+const categoryImageDropZone = $('.category-image-preview-box');
+categoryImageDropZone.addEventListener('dragenter', (event) => {
+  event.preventDefault();
+  categoryImageDropZone.classList.add('drag-active');
+});
+categoryImageDropZone.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+});
+categoryImageDropZone.addEventListener('dragleave', (event) => {
+  if (!categoryImageDropZone.contains(event.relatedTarget)) categoryImageDropZone.classList.remove('drag-active');
+});
+categoryImageDropZone.addEventListener('drop', async (event) => {
+  event.preventDefault();
+  categoryImageDropZone.classList.remove('drag-active');
+  await prepareCategoryImage([...event.dataTransfer?.files || []].find((file) => file.type.startsWith('image/')));
 });
 categoryImageForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -962,17 +983,17 @@ async function expandImageSelection(files) {
 
 async function uploadImageSelection(files) {
   if (!files.length) return;
-  const room = 8 - productImages.length;
-  if (room <= 0) return notice('La galería ya tiene 4 fotos. Quita alguna antes de subir más.', 'error');
+  const room = 4 - productImages.length;
+  if (room <= 0) return notice('La galería ya tiene 4 fotos. Quita alguna antes de agregar más.', 'error');
   const selected = files.slice(0, room);
   const skipped = files.length - selected.length;
   const before = productImages.length;
   for (const file of selected) {
-    if (productImages.length >= 8) break;
+    if (productImages.length >= 4) break;
     await uploadProductImage(file);
   }
   if (skipped > 0) {
-    notice(`Se agregaron ${productImages.length - before} foto(s). ${skipped} no se subieron porque la galería admite 8.`, 'error');
+    notice(`Se agregaron ${productImages.length - before} foto(s). ${skipped} no se agregaron porque cada producto admite 4.`, 'error');
   }
 }
 
@@ -1004,14 +1025,20 @@ imageDropZone.addEventListener('drop', async (event) => {
 });
 
 document.addEventListener('paste', async (event) => {
-  if ($('#product-editor').hidden) return;
-  const file = [...(event.clipboardData?.items || [])]
+  const clipboardImages = [...(event.clipboardData?.items || [])]
     .filter((item) => item.type.startsWith('image/'))
     .map((item) => item.getAsFile())
-    .find(Boolean);
-  if (!file) return;
+    .filter(Boolean);
+  if (!clipboardImages.length) return;
+
+  if (!categoryImageModal.hidden) {
+    event.preventDefault();
+    await prepareCategoryImage(clipboardImages[0]);
+    return;
+  }
+  if ($('#product-editor').hidden) return;
   event.preventDefault();
-  await uploadProductImage(file);
+  await uploadImageSelection(clipboardImages);
 });
 
 productForm.addEventListener('submit', async (event) => {
