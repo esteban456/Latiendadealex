@@ -509,7 +509,7 @@ function refreshCategoryImageOptions() {
   const select = $('#category-image-category');
   const selected = select.value;
   const seen = new Set();
-  const choices = [...CATEGORY_IMAGE_ORDER, ...state.categories.map((item) => item.name)].filter((name) => {
+  const choices = CATEGORY_IMAGE_ORDER.filter((name) => {
     const key = categoryImageKey(name);
     if (!name || seen.has(key)) return false;
     seen.add(key);
