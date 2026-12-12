@@ -84,7 +84,11 @@ async function catalogResponse(db, url, env) {
   let filtered = products.filter((product) => {
     const cats = (product.categories || []).map((item) => normalize(item.name));
     const haystack = normalize(`${product.name} ${product.brand || ''} ${cats.join(' ')} ${product.description || ''}`);
-    return (!category || cats.some((cat) => cat === category || cat.startsWith(category)))
+    const categoryAliases = category === normalize('Celulares')
+      ? ['iphone', 'celulares exhibicion', 'credito android']
+      : category === normalize('Ferretería') ? ['maquinaria'] : [];
+    const matchesCategory = !category || cats.some((cat) => cat === category || cat.startsWith(category)) || categoryAliases.some((alias) => cats.includes(alias));
+    return matchesCategory
       && (!brand || normalize(product.brand || '') === normalize(brand) || (product.categories || []).some((item) => {
         const value = normalize(typeof item === 'string' ? item : item?.name || '');
         const wanted = normalize(brand);
