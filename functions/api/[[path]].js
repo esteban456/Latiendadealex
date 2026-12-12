@@ -85,7 +85,11 @@ async function catalogResponse(db, url, env) {
     const cats = (product.categories || []).map((item) => normalize(item.name));
     const haystack = normalize(`${product.name} ${product.brand || ''} ${cats.join(' ')} ${product.description || ''}`);
     return (!category || cats.some((cat) => cat === category || cat.startsWith(category)))
-      && (!brand || product.brand === brand)
+      && (!brand || normalize(product.brand || '') === normalize(brand) || (product.categories || []).some((item) => {
+        const value = normalize(typeof item === 'string' ? item : item?.name || '');
+        const wanted = normalize(brand);
+        return value === wanted || value.endsWith(' > ' + wanted);
+      }))
       && Number(product.price) >= min && Number(product.price) <= max
       && (!onlyAvailable || Boolean(product.available))
       && (!shipping || Number(product.price) >= shippingFrom)
