@@ -441,7 +441,9 @@ export function initMobileAppNavigation() {
     ordersLink.href = 'mis-pedidos.html';
     ordersLink.className = 'header-orders-link';
     ordersLink.dataset.ordersLink = '';
-    ordersLink.textContent = 'Mis pedidos';
+    ordersLink.setAttribute('aria-label', 'Mis pedidos');
+    ordersLink.title = 'Consultar mis pedidos';
+    ordersLink.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.75h14v16.5H5z"/><path d="M8.5 7.5h7M8.5 11h7M8.5 14.5h4"/><path d="M9 3.75v-1h6v1"/></svg><span class="header-orders-link__label">Mis pedidos</span>';
     const anchor = headerActions.querySelector('[data-account-icon], .cart-btn') || headerActions.firstChild;
     headerActions.insertBefore(ordersLink, anchor);
   }
