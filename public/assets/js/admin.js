@@ -594,7 +594,7 @@ categoryImageDropZone.addEventListener('dragleave', (event) => {
 categoryImageDropZone.addEventListener('drop', async (event) => {
   event.preventDefault();
   categoryImageDropZone.classList.remove('drag-active');
-  await prepareCategoryImage([...event.dataTransfer?.files || []].find((file) => file.type.startsWith('image/')));
+  await prepareCategoryImage(Array.from(event.dataTransfer?.files || []).find((file) => file.type.startsWith('image/')));
 });
 categoryImageForm.addEventListener('submit', async (event) => {
   event.preventDefault();
