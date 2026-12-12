@@ -599,14 +599,7 @@ export async function initChrome({ catalog, config: suppliedConfig } = {}) {
   renderCategoryBrowser(data);
 
   const nav = $('[data-nav]');
-  if (nav) {
-    const top = (data.categories || []).slice(0, 12);
-    nav.innerHTML = [
-      '<a href="index.html">Inicio</a>',
-      '<a href="catalogo.html">Todo el catalogo</a>',
-      ...top.map((c) => `<a href="catalogo.html?c=${encodeURIComponent(c.name)}">${escapeHtml(c.name)}</a>`),
-    ].join('');
-  }
+  nav?.remove();
 
   const footCats = $('[data-footer-cats]');
   if (footCats) {
