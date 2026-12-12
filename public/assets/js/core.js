@@ -458,6 +458,112 @@ export function initMobileAppNavigation() {
   document.body.append(nav);
   initColorTheme(themeButton);
 }
+const CATEGORY_BUTTONS = [
+  { name: 'Juguetes', label: 'Juguetes', icon: '🧸' },
+  { name: 'Navidad', label: 'Navidad', icon: '🎄' },
+  { name: 'Barriles', label: 'Barriles', icon: '🛢️' },
+  { name: 'Celulares', label: 'Celulares', icon: '📱' },
+  { name: 'Tecnología para tu negocio', label: 'Tecnología para tu negocio', icon: '🏪' },
+  { name: 'Ejercicio y salud', label: 'Ejercicio y salud', icon: '🏋️' },
+  { name: 'Almacenamiento', label: 'Almacenamiento', icon: '💾' },
+  { name: 'Accesorios Computador', label: 'Accesorios computador', icon: '⌨️' },
+  { name: 'Bebés', label: 'Bebés', icon: '🍼' },
+  { name: 'Mascotas', label: 'Mascotas', icon: '🐾' },
+  { name: 'Gafas', label: 'Gafas', icon: '🕶️' },
+  { name: 'Iluminación y decoración', label: 'Iluminación y decoración', icon: '💡' },
+  { name: 'Energía solar', label: 'Energía solar', icon: '☀️' },
+  { name: 'Accesorios Motos/Carros', label: 'Accesorios motos / carros', icon: '🏍️' },
+  { name: 'Proyectores', label: 'Proyectores', icon: '📽️' },
+  { name: 'Portátiles y Monitores', label: 'Portátiles y monitores', icon: '💻' },
+  { name: 'Patinetas Eléctricas', label: 'Patinetas eléctricas', icon: '🛴' },
+  { name: 'Ferretería', label: 'Ferretería', icon: '🛠️' },
+  { name: 'Juegos y Pasatiempos', label: 'Juegos y pasatiempos', icon: '♟️' },
+  { name: 'Impresoras', label: 'Impresoras', icon: '🖨️' },
+  { name: 'Consolas y Videojuegos', label: 'Consolas y videojuegos', icon: '🎮' },
+  { name: 'Accesorios Celular', label: 'Accesorios celular', icon: '🔌' },
+  { name: 'Audio y Micrófonos', label: 'Audio y micrófonos', icon: '🎙️' },
+  { name: 'Belleza y Cuidado Personal', label: 'Belleza y cuidado personal', icon: '💄' },
+  { name: 'Cámara de Seguridad', label: 'Cámara de seguridad', icon: '📹' },
+  { name: 'Cámara y Trípodes', label: 'Cámara y trípodes', icon: '📷' },
+  { name: 'Cargadores y Power Bank', label: 'Cargadores y power bank', icon: '🔋' },
+  { name: 'Cocina', label: 'Cocina', icon: '🍳' },
+  { name: 'Tablets', label: 'Tablets', icon: '📲' },
+  { name: 'Hogar', label: 'Hogar', icon: '🏠' },
+  { name: 'Smartwatch', label: 'Smartwatch', icon: '⌚' },
+  { name: 'Drones', label: 'Drones', icon: '🚁' },
+  { name: 'Tu TV', label: 'Tu TV!', icon: '📺' },
+  { name: 'Motos Eléctricas', label: 'Motos eléctricas', icon: '🛵' },
+  { name: 'Audífonos', label: 'Audífonos', icon: '🎧' },
+  { name: 'Sonido', label: 'Sonido', icon: '🔊' },
+];
+
+const CATEGORY_SUBCATALOGS = {
+  'Celulares': ['SAMSUNG', 'APPLE', 'REDMI', 'MOTOROLA', 'INFINIX', 'HONOR', 'OPPO', 'POCO', 'TECNO', 'XIAOMI', 'ZTE', 'REALME', 'KALLEY', 'ULEFONE', 'ALCATEL', 'TCL', 'VIVO', 'FLECHAS / ROMPEMUROS'],
+  'Accesorios Computador': ['MOUSE', 'ROUTERS', 'TECLADOS', 'CAMARA PC'],
+  'Proyectores': ['PROYECTORES', 'TELONES', 'APUNTADORES'],
+  'Portátiles y Monitores': ['MONITORES', 'HP', 'LENOVO', 'MAC', 'ACER', 'DELL'],
+  'Impresoras': ['EPSON', 'IMPRESORAS PORTATILES', 'ROLLOS Y PAPEL FOTOGRÁFICO'],
+  'Consolas y Videojuegos': ['XBOX', 'PLAYSTATION', 'CONSOLAS RETRO', 'CONTROLES', 'CARGADORES', 'CABLES Y CONECTORES'],
+  'Audio y Micrófonos': ['MICROFONO CELULAR', 'MICROFONO PARLANTE'],
+  'Cámara y Trípodes': ['Camara', 'Tripodes'],
+  'Cargadores y Power Bank': ['CARGADORES', 'CABLES', 'POWER BANK'],
+  'Cocina': ['Neveras', 'Ollas a Presión', 'Ollas Arroceras', 'Sartenes', 'SET de cubiertos', 'Sanducheras', 'Asadores', 'Cafeteras', 'CUCHILLOS', 'Recipientes herméticos', 'Termos', 'Parrilla para Arepas', 'PURIFICADORES', 'DISPENSADORES', 'SET DE OLLAS', 'OLLAS MULTIDUNCIONAL', 'VAJILLAS', 'MOLINOS Y PROCESADORES', 'BASCULAS Y GRAMERAS', 'HORNOS TOSTADORES', 'MICROONDAS', 'EXPRIMIDORES Y EXTRACTORES', 'BATIDORAS', 'WAFFLERAS', 'PRENSAS', 'LONCHERAS', 'LICUADORAS', 'REFRACTARIAS', 'CHOCOLATERAS', 'FREIDORA', 'HERVIDORES'],
+  'Tablets': ['IPAD', 'LENOVO', 'SAMSUNG', 'KRONO', 'INFINIX', 'HUAWEI', 'TECNO', 'TABLETS'],
+  'Hogar': ['LAVADORAS', 'AIRE ACONDICIONADO', 'VENTILADORES', 'ASPIRADORAS', 'ENCHUFES', 'TIMBRES', 'SEGURIDAD', 'PORTARETRATOS', 'ADAPTADORES ROCETAS', 'ALMUHADAS', 'PLANCHAS'],
+  'Smartwatch': ['REDMI', 'XIAOMI', 'APPLE WATCH', 'HUAWEI', 'KALLEY', 'SMARTWATCH'],
+  'Tu TV': ['TELEVISORES', 'Decodificadores y ONN para tu TV!', 'Base Televisor', 'MONITORES'],
+  'Sonido': ['JBL', 'FOL', 'TCL', 'KALLEY', 'XIAOMI', 'BOSE', 'harman kardon', 'OTROS'],
+};
+
+function categoryNavKey(value) {
+  return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+}
+function productMatchesCategory(product, name) {
+  const key = categoryNavKey(name);
+  return (product.categories || []).some((item) => {
+    const value = categoryNavKey(typeof item === 'string' ? item : item?.name);
+    return value === key || value.startsWith(key);
+  });
+}
+function renderCategoryBrowser(catalog) {
+  const browser = $('[data-category-browser]');
+  if (!browser) return;
+  const rail = $('[data-category-items]', browser);
+  const subRail = $('[data-subcategory-items]', browser);
+  if (!rail || !subRail) return;
+  const params = new URLSearchParams(location.search);
+  const selectedName = params.get('c') || '';
+  const selected = CATEGORY_BUTTONS.find((item) => categoryNavKey(item.name) === categoryNavKey(selectedName));
+  const savedCategories = catalog.categories || [];
+  const products = catalog.products || [];
+  rail.innerHTML = CATEGORY_BUTTONS.map((item) => {
+    const saved = savedCategories.find((category) => categoryNavKey(category.name) === categoryNavKey(item.name));
+    const product = products.find((entry) => productMatchesCategory(entry, item.name) && entry.image);
+    const image = saved?.image || product?.image || '';
+    const thumb = image ? getThumbSrc(image) : '';
+    const active = selected && categoryNavKey(selected.name) === categoryNavKey(item.name);
+    const href = 'catalogo.html?c=' + encodeURIComponent(item.name);
+    return '<a class="category-tile' + (active ? ' is-active' : '') + '" href="' + href + '"' + (active ? ' aria-current="page"' : '') + '><span class="category-tile__art">' + (thumb ? '<img src="' + escapeHtml(thumb) + '" alt="" loading="lazy" />' : '<span aria-hidden="true">' + item.icon + '</span>') + '</span><span class="category-tile__label">' + escapeHtml(item.label) + '</span></a>';
+  }).join('');
+  const subcategories = selected ? CATEGORY_SUBCATALOGS[selected.name] || [] : [];
+  subRail.hidden = !subcategories.length;
+  if (!subcategories.length) {
+    subRail.innerHTML = '';
+  } else {
+    const currentBrand = params.get('brand') || params.get('sub') || '';
+    const base = 'catalogo.html?c=' + encodeURIComponent(selected.name);
+    subRail.innerHTML = ['<a class="subcategory-chip' + (currentBrand ? '' : ' is-active') + '" href="' + base + '"' + (currentBrand ? '' : ' aria-current="page"') + '>Todo</a>',
+      ...subcategories.map((name) => {
+        const href = base + '&brand=' + encodeURIComponent(name);
+        const active = categoryNavKey(currentBrand) === categoryNavKey(name);
+        return '<a class="subcategory-chip' + (active ? ' is-active' : '') + '" href="' + href + '"' + (active ? ' aria-current="page"' : '') + '>' + escapeHtml(name) + '</a>';
+      })].join('');
+  }
+  browser.querySelectorAll('[data-category-scroll]').forEach((button) => {
+    button.onclick = () => rail.scrollBy({ left: Number(button.dataset.categoryScroll) * Math.max(260, rail.clientWidth * 0.8), behavior: 'smooth' });
+  });
+}
+
 export async function initChrome({ catalog, config: suppliedConfig } = {}) {
   initMobileAppNavigation();
   initCartBadge();
@@ -487,6 +593,8 @@ export async function initChrome({ catalog, config: suppliedConfig } = {}) {
   }
 
   const data = catalog || (await loadCatalog().catch(() => ({ categories: [], products: [] })));
+  renderCategoryBrowser(data);
+
   const nav = $('[data-nav]');
   if (nav) {
     const top = (data.categories || []).slice(0, 12);
