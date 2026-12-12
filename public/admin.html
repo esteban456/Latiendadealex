@@ -324,6 +324,13 @@
       html[data-theme="dark"] body:has(.admin-layout) .orders-section .heading p { color:#a5b0a9 !important; }
 </style>
       <link rel="stylesheet" href="assets/css/theme-polish.css?v=20261209-refund-flow" />
+    <style>
+    .category-image-card { width: min(520px, 100%); }
+    .category-image-preview-box { display:grid; place-items:center; min-height:190px; margin:14px 0; padding:12px; border:1px dashed var(--line); border-radius:14px; background:var(--canvas); color:var(--muted); text-align:center; }
+    .category-image-preview-box img { width:170px; height:170px; object-fit:contain; border-radius:50%; background:#f0eeec; }
+    .category-image-preview-box img[hidden], .category-image-preview-box span[hidden] { display:none; }
+    html[data-theme="dark"] .category-image-preview-box img { background:#282c32; }
+  </style>
   </head>
   <body>
     <header class="topbar">
@@ -389,6 +396,7 @@
         <div><strong>Organizar catálogo</strong><small>Crea categorías principales y sus subcategorías.</small></div>
         <button id="create-category-open" class="button secondary" type="button">＋ Crear catálogo</button>
         <button id="create-subcategory-open" class="button secondary" type="button">＋ Crear subcatálogo</button>
+        <button id="category-images-open" class="button secondary" type="button">🖼 Cambiar imágenes de categorías</button>
       </section>
       <details class="admin-tools-disclosure"><summary>Más opciones para administrar productos</summary><section class="admin-tools" aria-label="Herramientas del catálogo">
         <button id="export-csv" class="button secondary" type="button">Exportar resultados CSV</button>
@@ -488,6 +496,21 @@
           <div class="field"><label for="new-subcategory-category">Catálogo principal</label><select id="new-subcategory-category" required><option value="">Elige un catálogo</option></select></div>
           <div class="field"><label for="new-subcategory-name">Nombre del subcatálogo o marca</label><input id="new-subcategory-name" maxlength="100" required placeholder="Ej. Samsung" /></div>
           <button class="button" type="submit">Guardar subcatálogo</button>
+        </form>
+      </section>
+    </div>
+
+    <div id="category-image-modal" class="modal" hidden>
+      <section class="modal-card category-image-card" role="dialog" aria-modal="true" aria-labelledby="category-image-title">
+        <header class="modal-heading"><h2 id="category-image-title">Imagen del botón de catálogo</h2><button id="category-image-close" class="close" type="button" aria-label="Cerrar">×</button></header>
+        <p class="subtle">Elige una categoría y sube una imagen. Se guardará en ImageKit y aparecerá en los botones de inicio y catálogo.</p>
+        <div id="category-image-notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <form id="category-image-form">
+          <div class="field"><label for="category-image-category">Categoría</label><select id="category-image-category" required></select></div>
+          <div class="category-image-preview-box"><img id="category-image-preview" alt="Vista previa de la categoría" hidden /><span id="category-image-placeholder">Selecciona una imagen para reemplazar la actual</span></div>
+          <label for="category-image-file" class="upload-label">Elegir imagen<input id="category-image-file" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+          <small class="subtle">La imagen se ajusta y comprime antes de subirla. La imagen anterior de ImageKit se elimina al reemplazarla.</small>
+          <div class="form-actions"><button id="category-image-cancel" class="button secondary" type="button">Cerrar</button><button id="category-image-save" class="button" type="submit" disabled>Guardar imagen</button></div>
         </form>
       </section>
     </div>
