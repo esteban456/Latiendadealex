@@ -482,6 +482,127 @@ $('#subcategory-create-form').addEventListener('submit', async (event) => {
   finally { button.disabled = false; }
 });
 
+const CATEGORY_IMAGE_ORDER = ['Juguetes', 'Navidad', 'Barriles', 'Celulares', 'Tecnología para tu negocio', 'Ejercicio y salud', 'Almacenamiento', 'Accesorios Computador', 'Bebés', 'Mascotas', 'Gafas', 'Iluminación y decoración', 'Energía solar', 'Accesorios Motos/Carros', 'Proyectores', 'Portátiles y Monitores', 'Patinetas Eléctricas', 'Ferretería', 'Juegos y Pasatiempos', 'Impresoras', 'Consolas y Videojuegos', 'Accesorios Celular', 'Audio y Micrófonos', 'Belleza y Cuidado Personal', 'Cámara de Seguridad', 'Cámara y Trípodes', 'Cargadores y Power Bank', 'Cocina', 'Tablets', 'Hogar', 'Smartwatch', 'Drones', 'Tu TV', 'Motos Eléctricas', 'Audífonos', 'Sonido'];
+const categoryImageModal = $('#category-image-modal');
+const categoryImageForm = $('#category-image-form');
+let pendingCategoryImage = '';
+function categoryImageKey(value) {
+  return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+}
+function categoryImageMessage(message, kind = '') {
+  const node = $('#category-image-notice');
+  node.textContent = message;
+  node.className = 'notice ' + kind;
+  node.hidden = !message;
+}
+function savedCategoryImage(name) {
+  return state.categories.find((item) => categoryImageKey(item.name) === categoryImageKey(name))?.image || '';
+}
+function paintCategoryImagePreview(image) {
+  const preview = $('#category-image-preview');
+  const placeholder = $('#category-image-placeholder');
+  preview.src = image || '';
+  preview.hidden = !image;
+  placeholder.hidden = Boolean(image);
+}
+function refreshCategoryImageOptions() {
+  const select = $('#category-image-category');
+  const selected = select.value;
+  const seen = new Set();
+  const choices = [...CATEGORY_IMAGE_ORDER, ...state.categories.map((item) => item.name)].filter((name) => {
+    const key = categoryImageKey(name);
+    if (!name || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  select.innerHTML = choices.map((name) => '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>').join('');
+  if (choices.some((name) => categoryImageKey(name) === categoryImageKey(selected))) {
+    select.value = choices.find((name) => categoryImageKey(name) === categoryImageKey(selected));
+  }
+  paintCategoryImagePreview(savedCategoryImage(select.value));
+}
+function closeCategoryImageModal() {
+  categoryImageModal.hidden = true;
+  document.body.classList.remove('modal-open');
+  pendingCategoryImage = '';
+  $('#category-image-file').value = '';
+  $('#category-image-save').disabled = true;
+  categoryImageMessage('');
+}
+$('#category-images-open').addEventListener('click', () => {
+  refreshCategoryImageOptions();
+  categoryImageMessage('');
+  categoryImageModal.hidden = false;
+  document.body.classList.add('modal-open');
+});
+$('#category-image-close').addEventListener('click', closeCategoryImageModal);
+$('#category-image-cancel').addEventListener('click', closeCategoryImageModal);
+categoryImageModal.addEventListener('click', (event) => { if (event.target === categoryImageModal) closeCategoryImageModal(); });
+$('#category-image-category').addEventListener('change', () => {
+  pendingCategoryImage = '';
+  $('#category-image-file').value = '';
+  $('#category-image-save').disabled = true;
+  paintCategoryImagePreview(savedCategoryImage($('#category-image-category').value));
+});
+$('#category-image-file').addEventListener('change', async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('image/')) return categoryImageMessage('Elige un archivo de imagen JPG, PNG o WebP.', 'error');
+  try {
+    categoryImageMessage('Preparando imagen…');
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(700 / bitmap.width, 700 / bitmap.height, 1);
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('No se pudo procesar la imagen en este navegador.');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    pendingCategoryImage = canvas.toDataURL('image/webp', 0.82);
+    if (pendingCategoryImage.length > 5_000_000) throw new Error('La imagen pesa demasiado. Prueba con otra más pequeña.');
+    paintCategoryImagePreview(pendingCategoryImage);
+    $('#category-image-save').disabled = false;
+    categoryImageMessage('Vista previa lista. Pulsa Guardar imagen para aplicarla.', 'success');
+  } catch (error) {
+    pendingCategoryImage = '';
+    paintCategoryImagePreview(savedCategoryImage($('#category-image-category').value));
+    categoryImageMessage(error.message || 'No se pudo procesar la imagen.', 'error');
+  }
+});
+categoryImageForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!pendingCategoryImage) return categoryImageMessage('Primero elige una imagen.', 'error');
+  const button = $('#category-image-save');
+  button.disabled = true;
+  button.textContent = 'Subiendo…';
+  categoryImageMessage('Subiendo a ImageKit y guardando…');
+  try {
+    const result = await request('/api/admin/categories/image-upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: $('#category-image-category').value, dataUrl: pendingCategoryImage, csrf: state.csrf }),
+    });
+    state.categories = state.categories.map((item) => categoryImageKey(item.name) === categoryImageKey(result.name) ? { ...item, image: result.image } : item);
+    if (!state.categories.some((item) => categoryImageKey(item.name) === categoryImageKey(result.name))) state.categories.push({ name: result.name, image: result.image });
+    paintCategoryImagePreview(result.image);
+    pendingCategoryImage = '';
+    button.disabled = true;
+    categoryImageMessage(result.cleanup?.warning ? 'Imagen guardada. No se pudo borrar de ImageKit la imagen anterior.' : 'Imagen guardada. Ya aparecerá en los botones del inicio y del catálogo.', result.cleanup?.warning ? 'error' : 'success');
+    await loadProducts();
+  } catch (error) {
+    categoryImageMessage(error.message || 'No se pudo guardar la imagen.', 'error');
+    button.disabled = !pendingCategoryImage;
+  } finally {
+    button.textContent = 'Guardar imagen';
+  }
+});
+
 $('#subcategory-filter').addEventListener('change', () => { state.subcategory = $('#subcategory-filter').value; state.offset = 0; loadProducts().catch((error) => notice(error.message, 'error')); });
 $('#category-filter').addEventListener('change', () => {
   state.category = $('#category-filter').value;
