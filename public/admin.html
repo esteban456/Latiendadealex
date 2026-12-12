@@ -328,7 +328,7 @@
     .category-image-card { width: min(520px, 100%); }
     .category-image-preview-box { display:grid; place-items:center; min-height:190px; margin:14px 0; padding:12px; border:1px dashed var(--line); border-radius:14px; background:var(--canvas); color:var(--muted); text-align:center; cursor:copy; transition:border-color .18s,background .18s,box-shadow .18s; }
     .category-image-preview-box:hover,.category-image-preview-box.drag-active { border-color:var(--brand); background:#fff7ed; box-shadow:0 0 0 3px rgba(220,84,44,.1); }
-    .category-image-preview-box img { width:170px; height:170px; object-fit:contain; border-radius:50%; background:#f0eeec; }
+    .category-image-preview-box img { width:170px; height:170px; object-fit:cover; border-radius:50%; background:#f0eeec; }
     .category-image-preview-box img[hidden], .category-image-preview-box span[hidden] { display:none; }
     html[data-theme="dark"] .category-image-preview-box img { background:#282c32; }
   </style>
@@ -544,7 +544,7 @@
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261207-crc" defer></script>
-    <script src="assets/js/admin.js?v=20261212-paste-drop-images-v2" defer></script>
+    <script src="assets/js/admin.js?v=20261212-category-picker-clean" defer></script>
     <script src="assets/js/bulk-products.js?v=20261212-large-preview" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261207-atomic-retry2" defer></script>
 
