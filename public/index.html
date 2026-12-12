@@ -264,42 +264,13 @@
           </div>
           <a class="link-more" href="catalogo.html">Ver todo el catálogo →</a>
         </div>
-        <div class="cat-grid">
-          <a class="cat-card" href="catalogo.html?c=Celulares+y+Smartphones">
-            <div class="cat-icon">📱</div>
-            <b>Celulares</b>
-            <span>Encuentra tu próximo teléfono.</span>
-          </a>
-          <a class="cat-card" href="catalogo.html?c=Computacion">
-            <div class="cat-icon">💻</div>
-            <b>Computación</b>
-            <span>Para estudiar, trabajar y crear.</span>
-          </a>
-          <a class="cat-card" href="catalogo.html?c=Audio+y+Microfonos">
-            <div class="cat-icon">🎧</div>
-            <b>Audio</b>
-            <span>Escucha como quieras.</span>
-          </a>
-          <a class="cat-card" href="catalogo.html?c=Gaming+y+Consolas">
-            <div class="cat-icon">🎮</div>
-            <b>Gaming</b>
-            <span>Equípate para jugar.</span>
-          </a>
-          <a class="cat-card" href="catalogo.html?c=Accesorios">
-            <div class="cat-icon">🔌</div>
-            <b>Accesorios</b>
-            <span>Pequeños detalles que hacen la diferencia.</span>
-          </a>
-          <a class="cat-card" href="#servicio-tecnico">
-            <div class="cat-icon">🛠️</div>
-            <b>Servicio técnico</b>
-            <span>Nosotros nos encargamos.</span>
-          </a>
-          <a class="cat-card" href="catalogo.html?c=Navidad">
-            <div class="cat-icon">🎄</div>
-            <b>Navidad</b>
-            <span>Encuentra detalles para esta temporada.</span>
-          </a>
+        <div class="category-browser" data-category-browser>
+          <div class="category-browser__controls">
+            <button class="category-browser__arrow" type="button" data-category-scroll="-1" aria-label="Ver categorías anteriores">‹</button>
+            <div class="category-browser__rail" data-category-items aria-label="Categorías de la tienda"></div>
+            <button class="category-browser__arrow" type="button" data-category-scroll="1" aria-label="Ver más categorías">›</button>
+          </div>
+          <nav class="category-browser__subcategories" data-subcategory-items aria-label="Subcategorías" hidden></nav>
         </div>
       </div>
     </section>
