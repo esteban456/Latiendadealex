@@ -337,3 +337,29 @@ html[data-theme="dark"] body:has(.product) .section[data-related-wrap] { border-
 html[data-theme="dark"] body:has(.product) .section[data-related-wrap] .card { border-color:#35423a; background:#171e19; color:#edf2ef; }
 html[data-theme="dark"] body:has(.product) .section[data-related-wrap] .card-name { color:#edf2ef; }
 html[data-theme="dark"] body:has(.product) .section[data-related-wrap] .card-price { color:#f4f7f5; }
+
+/* CTA de carrito siempre visible y distinto de "Comprar ahora". */
+body:has(.product) .product .buy-row [data-add] {
+  border:1px solid #174c36 !important;
+  background:#174c36 !important;
+  color:#fff !important;
+  opacity:1 !important;
+}
+body:has(.product) .product .buy-row [data-add]:hover {
+  border-color:#0f3b29 !important;
+  background:#0f3b29 !important;
+  color:#fff !important;
+}
+body:has(.product) .product .buy-row [data-add]:focus-visible {
+  outline:3px solid rgba(23,105,73,.35);
+  outline-offset:2px;
+}
+html[data-theme="dark"] body:has(.product) .product .buy-row [data-add] {
+  border-color:#267d58 !important;
+  background:#1b704c !important;
+  color:#fff !important;
+}
+html[data-theme="dark"] body:has(.product) .product .buy-row [data-add]:hover {
+  border-color:#35966b !important;
+  background:#25845b !important;
+}
