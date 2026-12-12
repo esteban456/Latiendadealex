@@ -9,7 +9,7 @@
   productCard,
   bindAddButtons,
   toast,
-} from './core.js?v=20261208-theme-orders';
+} from './core.js?v=20261212-category-catalog';
 
 const PAGE_SIZE = 48;
 let FREE_SHIPPING_FROM = 300000;
@@ -118,6 +118,7 @@ async function main() {
   const params = new URLSearchParams(location.search);
   state.q = params.get('q') || '';
   state.category = params.get('c') || '';
+  state.brand = params.get('brand') || params.get('sub') || '';
   $('#search-form input').value = state.q;
 
   const maxCatalog = Math.max(100000, ...products.map((p) => p.price));
@@ -170,9 +171,7 @@ async function main() {
     (product.categories || []).some((category) => normalize(category.name).includes(subcategoryKey || '\\u0000'))
   );
   const categoryBrands = new Set(categoryProducts.map((product) => product.brand).filter(Boolean));
-  const visibleSubcategories = subcategoryOptions.filter((label) => label === 'OTROS'
-    ? [...categoryBrands].some((brand) => !subcategoryOptions.some((known) => normalize(known) === normalize(brand)))
-    : [...categoryBrands].some((brand) => normalize(brand) === normalize(label)));
+  const visibleSubcategories = subcategoryOptions;
 
   // El filtro de marca funciona como subcategoría; Todo conserva solo la categoría principal.
   $('[data-filter-brands]').innerHTML = subcategoryKey
