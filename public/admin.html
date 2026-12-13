@@ -325,7 +325,8 @@
 </style>
       <link rel="stylesheet" href="assets/css/theme-polish.css?v=20261209-refund-flow" />
     <style>
-    .admin-workspaces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:22px 0}.workspace-card{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}.workspace-card:hover{transform:translateY(-2px);border-color:#ed6c30;box-shadow:0 10px 28px #17212b12}.workspace-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:#fff1e9;font-size:1.4rem}.workspace-card strong,.workspace-card small{display:block}.workspace-card small{margin-top:3px;color:var(--muted)}.workspace-card>b{font-size:1.35rem;color:var(--brand)}html[data-theme="dark"] body:has(.admin-layout) .workspace-card{background:#1a211d;color:#edf2ef;border-color:#344039}html[data-theme="dark"] body:has(.admin-layout) .workspace-card small{color:#a5b0a9}@media(max-width:700px){.admin-workspaces{grid-template-columns:1fr}.top-actions .button[href="pedidos-admin.html"]{display:none}}
+    .admin-choice-shell{min-height:calc(100vh - 74px);display:grid;place-items:center;padding:36px 18px}.admin-choice{width:min(980px,100%);padding:clamp(26px,5vw,54px);border:1px solid var(--line);border-radius:22px;background:#fff;box-shadow:0 20px 65px #17212b12}.admin-choice h1{margin:5px 0 8px;font-size:clamp(1.8rem,4vw,2.7rem);letter-spacing:-.05em}.admin-choice>p{margin:0;color:var(--muted)}.admin-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:28px}.admin-choice-card{display:grid;grid-template-columns:54px 1fr;gap:16px;align-items:start;min-height:210px;padding:24px;border:1px solid var(--line);border-radius:16px;background:var(--canvas);color:var(--ink);text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}.admin-choice-card:hover{transform:translateY(-3px);border-color:var(--brand);box-shadow:0 14px 32px #17212b12}.admin-choice-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:15px;background:#fff0e9;font-size:1.7rem}.admin-choice-copy{display:grid;gap:10px}.admin-choice-copy strong{font-size:1.18rem;line-height:1.25}.admin-choice-copy small{color:var(--muted);font-size:.94rem;line-height:1.55}.admin-choice-copy b{align-self:end;margin-top:8px;color:var(--brand);font-size:.92rem}.admin-choice-card--orders .admin-choice-icon{background:#eaf5ef}html[data-theme="dark"] body:has(.admin-layout) .admin-choice{background:#1a211d;border-color:#344039;color:#edf2ef}html[data-theme="dark"] body:has(.admin-layout) .admin-choice-card{background:#151b17;border-color:#344039;color:#edf2ef}html[data-theme="dark"] body:has(.admin-layout) .admin-choice-card:hover{border-color:#e45d63}html[data-theme="dark"] body:has(.admin-layout) .admin-choice-copy small{color:#a5b0a9}html[data-theme="dark"] body:has(.admin-layout) .admin-choice-card--orders .admin-choice-icon{background:#173126}@media(max-width:680px){.admin-choice-grid{grid-template-columns:1fr}.admin-choice-card{min-height:0;padding:20px}.admin-choice-shell{padding:22px 14px}}
+      .admin-workspaces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:22px 0}.workspace-card{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}.workspace-card:hover{transform:translateY(-2px);border-color:#ed6c30;box-shadow:0 10px 28px #17212b12}.workspace-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:#fff1e9;font-size:1.4rem}.workspace-card strong,.workspace-card small{display:block}.workspace-card small{margin-top:3px;color:var(--muted)}.workspace-card>b{font-size:1.35rem;color:var(--brand)}html[data-theme="dark"] body:has(.admin-layout) .workspace-card{background:#1a211d;color:#edf2ef;border-color:#344039}html[data-theme="dark"] body:has(.admin-layout) .workspace-card small{color:#a5b0a9}@media(max-width:700px){.admin-workspaces{grid-template-columns:1fr}.top-actions .button[href="pedidos-admin.html"]{display:none}}
     .category-image-card { width: min(520px, 100%); }
     .category-image-preview-box { display:grid; place-items:center; min-height:190px; margin:14px 0; padding:12px; border:1px dashed var(--line); border-radius:14px; background:var(--canvas); color:var(--muted); text-align:center; cursor:copy; transition:border-color .18s,background .18s,box-shadow .18s; }
     .category-image-preview-box:hover,.category-image-preview-box.drag-active { border-color:var(--brand); background:#fff7ed; box-shadow:0 0 0 3px rgba(220,84,44,.1); }
@@ -339,7 +340,7 @@
   <body>
     <header class="topbar">
       <a class="brand" href="index.html"><img src="icon.png" alt="" /> LA TIENDA DE ALEX <span class="subtle">/ Admin</span></a>
-      <div class="top-actions"><a class="button secondary" href="pedidos-admin.html">Panel de pedidos</a><button class="button secondary admin-theme-toggle" id="admin-theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false"><span aria-hidden="true">◐</span> Tema oscuro</button><a class="subtle" href="index.html">Ver tienda</a><button class="button secondary" id="logout-button" hidden>Cerrar sesión</button></div>
+      <div class="top-actions"><button id="switch-admin-panel" class="button secondary" type="button" hidden>Cambiar panel</button><a class="button secondary" href="pedidos-admin.html">Panel de pedidos</a><button class="button secondary admin-theme-toggle" id="admin-theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false"><span aria-hidden="true">◐</span> Tema oscuro</button><a class="subtle" href="index.html">Ver tienda</a><button class="button secondary" id="logout-button" hidden>Cerrar sesión</button></div>
     </header>
 
     <main id="admin-login-view" class="login-shell">
@@ -361,6 +362,24 @@
           <div class="field"><label for="admin-password">Contraseña</label><input id="admin-password" type="password" autocomplete="current-password" required /></div>
           <button class="button full" type="submit">Entrar al panel</button>
         </form>
+      </section>
+    </main>
+
+    <main id="admin-choice-view" class="admin-choice-shell" hidden>
+      <section class="admin-choice">
+        <span class="section-kicker">ADMINISTRACIÓN</span>
+        <h1>¿Qué necesitas hacer?</h1>
+        <p>Elige el espacio de trabajo para continuar.</p>
+        <div class="admin-choice-grid">
+          <a id="open-content-admin" class="admin-choice-card" href="#admin-app">
+            <span class="admin-choice-icon" aria-hidden="true">🛍️</span>
+            <span class="admin-choice-copy"><strong>Personalizar la tienda</strong><small>Agregar y editar productos, cambiar imágenes de categorías o actualizar el banner.</small><b>Abrir gestión de tienda <span aria-hidden="true">→</span></b></span>
+          </a>
+          <a class="admin-choice-card admin-choice-card--orders" href="pedidos-admin.html">
+            <span class="admin-choice-icon" aria-hidden="true">📦</span>
+            <span class="admin-choice-copy"><strong>Manejo de pedidos y asistencia</strong><small>Revisar comprobantes, atender solicitudes, actualizar entregas y registrar reembolsos.</small><b>Abrir panel de pedidos <span aria-hidden="true">→</span></b></span>
+          </a>
+        </div>
       </section>
     </main>
 
@@ -559,7 +578,7 @@
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261207-crc" defer></script>
-    <script src="assets/js/admin.js?v=20261213-panel-contenido" defer></script>
+    <script src="assets/js/admin.js?v=20261213-panel-selector" defer></script>
     <script src="assets/js/bulk-products.js?v=20261212-large-preview" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261207-atomic-retry2" defer></script>
 

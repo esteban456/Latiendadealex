@@ -109,6 +109,8 @@ async function request(path, options = {}) {
 function showLogin() {
   authView.hidden = false;
   appView.hidden = true;
+  $('#admin-choice-view').hidden = true;
+  $('#switch-admin-panel').hidden = true;
   $('#logout-button').hidden = true;
   $('#setup-form').hidden = true;
   $('#login-form').hidden = false;
@@ -117,10 +119,20 @@ function showLogin() {
 function showSetup() {
   authView.hidden = false;
   appView.hidden = true;
+  $('#admin-choice-view').hidden = true;
+  $('#switch-admin-panel').hidden = true;
   $('#logout-button').hidden = true;
   $('#login-form').hidden = true;
   $('#setup-form').hidden = false;
   $('#admin-setup-name').focus();
+}
+
+function showAdminChoice() {
+  authView.hidden = true;
+  appView.hidden = true;
+  $('#admin-choice-view').hidden = false;
+  $('#logout-button').hidden = false;
+  $('#switch-admin-panel').hidden = true;
 }
 
 async function enterPanel() {
@@ -130,8 +142,10 @@ async function enterPanel() {
   if (!response.ok) throw new Error(data.error || 'No se pudo cargar el catálogo del panel.');
   if (typeof data.total !== 'number' || !Number.isFinite(data.total)) throw new Error(data.error || 'El servidor no devolvió el catálogo del panel.');
   authView.hidden = true;
+  $('#admin-choice-view').hidden = true;
   appView.hidden = false;
   $('#logout-button').hidden = false;
+  $('#switch-admin-panel').hidden = false;
   state.total = data.total;
   $('#admin-total').textContent = data.total.toLocaleString('es-CO');
   try {
@@ -146,7 +160,7 @@ async function openPanel() {
     const session = await request('/api/admin/session');
     if (session.authenticated) {
       state.csrf = session.csrf || '';
-      return await enterPanel();
+      return showAdminChoice();
     }
     if (session.setupRequired) return showSetup();
     showLogin();
@@ -291,7 +305,7 @@ $('#login-form').addEventListener('submit', async (event) => {
     });
     state.csrf = data.csrf;
     notice('');
-    await enterPanel();
+    showAdminChoice();
   } catch (error) { notice(error.message, 'error'); }
 });
 
@@ -310,9 +324,16 @@ $('#setup-form').addEventListener('submit', async (event) => {
     });
     state.csrf = data.csrf;
     notice('');
-    await enterPanel();
+    showAdminChoice();
   } catch (error) { notice(error.message, 'error'); }
 });
+
+$('#open-content-admin').addEventListener('click', async (event) => {
+  event.preventDefault();
+  try { await enterPanel(); }
+  catch (error) { showAdminChoice(); $('#admin-notice-app').textContent = error.message; $('#admin-notice-app').className = 'notice error'; $('#admin-notice-app').hidden = false; }
+});
+$('#switch-admin-panel').addEventListener('click', () => showAdminChoice());
 
 $('#logout-button').addEventListener('click', async () => {
   try { await request('/api/admin/logout', { method: 'POST' }); } catch { /* limpiar la vista igualmente */ }
