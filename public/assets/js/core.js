@@ -542,7 +542,8 @@ function renderCategoryBrowser(catalog) {
   const savedCategories = catalog.categories || [];
   const products = catalog.products || [];
   rail.innerHTML = CATEGORY_BUTTONS.map((item) => {
-    const saved = savedCategories.find((category) => categoryNavKey(category.name) === categoryNavKey(item.name));
+    const saved = savedCategories.find((category) => categoryNavKey(category.name) === categoryNavKey(item.name) && category.image)
+      || savedCategories.find((category) => categoryNavKey(category.name) === categoryNavKey(item.name));
     const product = products.find((entry) => productMatchesCategory(entry, item.name) && entry.image);
     const image = saved?.image || product?.image || '';
     const thumb = image ? getThumbSrc(image) : '';
