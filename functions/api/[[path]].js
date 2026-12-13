@@ -1115,7 +1115,9 @@ async function adminDeleteAllImages(env) {
   return json({ ok: true, done: true, deletedImages: 0, productsUpdated: updates.length });
 }
 
-function normalizeCategoryImageKey(value) { return String(value || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]/g, ''); }\n\nasync function adminSaveCategoryImage(env, body) {
+function normalizeCategoryImageKey(value) { return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''); }
+
+async function adminSaveCategoryImage(env, body) {
   if (!env.DB) return json({ error: 'No está disponible la base de datos D1.' }, 503);
   const name = clean(body.name, 100);
   if (!name) return json({ error: 'Elige un catálogo.' }, 400);
