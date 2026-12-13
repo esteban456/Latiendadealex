@@ -496,7 +496,9 @@ function categoryImageMessage(message, kind = '') {
   node.hidden = !message;
 }
 function savedCategoryImage(name) {
-  return state.categories.find((item) => categoryImageKey(item.name) === categoryImageKey(name))?.image || '';
+  const key = categoryImageKey(name);
+  return state.categories.find((item) => categoryImageKey(item.name) === key && item.image)?.image
+    || state.categories.find((item) => categoryImageKey(item.name) === key)?.image || '';
 }
 function paintCategoryImagePreview(image) {
   const preview = $('#category-image-preview');
