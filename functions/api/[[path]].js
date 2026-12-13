@@ -456,6 +456,10 @@ async function adminApi(request, url, env) {
     try { return await adminSaveImageKitPublicKey(env.DB, body); }
     catch (error) { console.error('adminSaveImageKitPublicKey error:', error); return json({ error: 'No se pudo guardar la clave pública. ' + String(error?.message || error).slice(0, 180) }, 500); }
   }
+  if (request.method === 'POST' && url.pathname === '/api/admin/settings/banner') {
+    try { return await adminSaveBannerImage(env, body); }
+    catch (error) { console.error('adminSaveBannerImage error:', error); return json({ error: 'No se pudo guardar la portada. ' + String(error?.message || error).slice(0, 180) }, 500); }
+  }
   if (request.method === 'POST' && url.pathname === '/api/admin/categories/image-upload') {
     try { return await adminSaveCategoryImage(env, body); }
     catch (error) { console.error('adminSaveCategoryImage error:', error); return json({ error: 'No se pudo guardar la imagen del catálogo. ' + String(error?.message || error).slice(0, 180) }, 500); }
@@ -1116,6 +1120,26 @@ async function adminDeleteAllImages(env) {
 }
 
 function normalizeCategoryImageKey(value) { return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''); }
+
+async function adminSaveBannerImage(env, body) {
+  const db = env.DB;
+  if (!db) return json({ error: 'No está disponible la base de datos D1.' }, 503);
+  let image = '';
+  try {
+    const parsed = new URL(String(body.image || ''));
+    const endpoint = new URL(String(env.IMAGEKIT_URL_ENDPOINT || 'https://ik.imagekit.io/eayqxn9lnz'));
+    if (parsed.protocol !== 'https:' || parsed.origin !== endpoint.origin) throw new Error();
+    image = parsed.href;
+  } catch { return json({ error: 'La imagen debe haberse subido a ImageKit correctamente.' }, 400); }
+  const row = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
+  let catalog = {};
+  try { catalog = row?.data ? JSON.parse(row.data) : {}; } catch { catalog = {}; }
+  const previous = catalog.bannerImage || '';
+  catalog.bannerImage = image;
+  await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").bind(JSON.stringify(catalog)).run();
+  const cleanup = previous && previous !== image ? await deleteReplacedImageKitFiles(env, [previous]) : { deleted: 0, failed: 0 };
+  return json({ ok: true, image, cleanup });
+}
 
 async function adminSaveCategoryImage(env, body) {
   if (!env.DB) return json({ error: 'No está disponible la base de datos D1.' }, 503);

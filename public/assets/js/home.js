@@ -278,6 +278,8 @@ function initHomeReveal() {
 async function main() {
   $('[data-year]').textContent = new Date().getFullYear();
   const catalog = await initChrome();
+  const bannerImage = document.querySelector('[data-home-banner]');
+  if (bannerImage && catalog.bannerImage) bannerImage.src = catalog.bannerImage;
   const products = (catalog.products || []).filter((p) => p.price > 0);
 
   renderHeroProducts(products);

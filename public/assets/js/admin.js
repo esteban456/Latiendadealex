@@ -136,7 +136,6 @@ async function enterPanel() {
   $('#admin-total').textContent = data.total.toLocaleString('es-CO');
   try {
     await loadProducts();
-    await loadOrders();
   } catch (error) {
     notice(`Sesión válida, pero no se pudo cargar toda la información del panel: ${error.message}`, 'error');
   }
@@ -843,7 +842,7 @@ $('#order-rows').addEventListener('change', async (event) => {
 });
 
 window.setInterval(() => {
-  if (!document.hidden && !appView.hidden) loadOrders().catch(() => {});
+  if (!document.hidden && !appView.hidden && !$('#orders-title')?.closest('.orders-section')?.hidden) loadOrders().catch(() => {});
 }, 60_000);
 
 $('#page-prev').addEventListener('click', () => { state.offset = Math.max(0, state.offset - state.limit); loadProducts().catch((error) => notice(error.message, 'error')); });
@@ -1143,3 +1142,109 @@ $('#delete-all-images')?.addEventListener('click', async () => {
     button.disabled = false;
   }
 });
+
+
+// Herramienta sencilla para actualizar la portada principal desde el panel de contenido.
+(() => {
+  const modal = document.querySelector('#banner-image-modal');
+  const open = document.querySelector('#banner-image-open');
+  if (!modal || !open) return;
+  const preview = document.querySelector('#banner-image-preview');
+  const placeholder = document.querySelector('#banner-image-placeholder');
+  const dropzone = document.querySelector('#banner-image-dropzone');
+  const fileInput = document.querySelector('#banner-image-file');
+  const save = document.querySelector('#banner-image-save');
+  const status = document.querySelector('#banner-image-notice');
+  let selectedFile = null;
+  let currentImage = '';
+
+  const bannerNotice = (message, type = '') => {
+    status.textContent = message;
+    status.className = 'notice ' + type;
+    status.hidden = !message;
+  };
+  const showImage = (src) => {
+    preview.src = src || '';
+    preview.hidden = !src;
+    placeholder.hidden = Boolean(src);
+  };
+  const close = () => {
+    modal.hidden = true;
+    selectedFile = null;
+    fileInput.value = '';
+    save.disabled = true;
+    bannerNotice('');
+    document.body.classList.remove('modal-open');
+  };
+  const selectFile = (file) => {
+    if (!file || !file.type.startsWith('image/')) return bannerNotice('Elige una imagen JPG, PNG o WebP.', 'error');
+    selectedFile = file;
+    showImage(URL.createObjectURL(file));
+    save.disabled = false;
+    bannerNotice('Vista previa lista. Pulsa “Guardar portada” para publicarla.');
+  };
+  open.addEventListener('click', async () => {
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    bannerNotice('Cargando la portada actual…');
+    try {
+      const data = await request('/api/catalog?limit=1');
+      currentImage = data.bannerImage || '';
+      showImage(currentImage);
+      bannerNotice(currentImage ? 'Portada actual cargada. Selecciona otra imagen para cambiarla.' : 'Aún se muestra la portada predeterminada. Selecciona una imagen para cambiarla.');
+    } catch (error) { bannerNotice(error.message, 'error'); }
+  });
+  document.querySelector('#banner-image-close').addEventListener('click', close);
+  document.querySelector('#banner-image-cancel').addEventListener('click', close);
+  modal.addEventListener('click', (event) => { if (event.target === modal) close(); });
+  fileInput.addEventListener('change', () => selectFile(fileInput.files?.[0]));
+  dropzone.addEventListener('dragover', (event) => { event.preventDefault(); dropzone.classList.add('drag-active'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag-active'));
+  dropzone.addEventListener('drop', (event) => {
+    event.preventDefault();
+    dropzone.classList.remove('drag-active');
+    selectFile(event.dataTransfer.files?.[0]);
+  });
+  dropzone.addEventListener('paste', (event) => {
+    const item = [...(event.clipboardData?.items || [])].find((entry) => entry.type.startsWith('image/'));
+    if (item) { event.preventDefault(); selectFile(item.getAsFile()); }
+  });
+  save.addEventListener('click', async () => {
+    if (!selectedFile) return bannerNotice('Primero selecciona una imagen.', 'error');
+    save.disabled = true;
+    save.textContent = 'Guardando…';
+    try {
+      const bitmap = await createImageBitmap(selectedFile);
+      const maxWidth = 2200, maxHeight = 1200;
+      const scale = Math.min(1, maxWidth / bitmap.width, maxHeight / bitmap.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#101512';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const dataUrl = canvas.toDataURL('image/webp', .84);
+      if (dataUrl.length > 5_300_000) throw new Error('La imagen es muy pesada. Prueba una de menor tamaño.');
+      bannerNotice('Subiendo imagen…');
+      const uploaded = await request('/api/admin/upload', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataUrl, csrf: state.csrf }),
+      });
+      bannerNotice('Publicando la nueva portada…');
+      const result = await request('/api/admin/settings/banner', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: uploaded.image, csrf: state.csrf }),
+      });
+      currentImage = result.image;
+      selectedFile = null;
+      showImage(currentImage);
+      bannerNotice(result.cleanup?.warning || 'Portada actualizada. La página de inicio ya usará esta imagen.', result.cleanup?.warning ? 'error' : 'success');
+      save.disabled = true;
+    } catch (error) {
+      bannerNotice(error.message || 'No se pudo actualizar la portada.', 'error');
+      save.disabled = false;
+    } finally { save.textContent = 'Guardar portada'; }
+  });
+})();
