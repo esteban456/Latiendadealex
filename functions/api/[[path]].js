@@ -1115,7 +1115,7 @@ async function adminDeleteAllImages(env) {
   return json({ ok: true, done: true, deletedImages: 0, productsUpdated: updates.length });
 }
 
-async function adminSaveCategoryImage(env, body) {
+function normalizeCategoryImageKey(value) { return String(value || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]/g, ''); }\n\nasync function adminSaveCategoryImage(env, body) {
   if (!env.DB) return json({ error: 'No está disponible la base de datos D1.' }, 503);
   const name = clean(body.name, 100);
   if (!name) return json({ error: 'Elige un catálogo.' }, 400);
@@ -1123,16 +1123,28 @@ async function adminSaveCategoryImage(env, body) {
   let catalog = {};
   try { catalog = row?.data ? JSON.parse(row.data) : {}; } catch { catalog = {}; }
   const categories = Array.isArray(catalog.categories) ? catalog.categories : [];
-  let category = categories.find((item) => normalize(item?.name) === normalize(name));
-  if (!category) { category = { name }; categories.push(category); }
+  const categoryKey = normalizeCategoryImageKey(name);
+  const matches = categories.filter((item) => normalizeCategoryImageKey(item?.name) === categoryKey);
+  const category = matches.find((item) => item?.image) || matches[0] || { name };
   const uploadedResponse = await uploadImage(env, body);
   const uploaded = await uploadedResponse.json().catch(() => ({}));
   if (!uploadedResponse.ok || !uploaded.image) return json({ error: uploaded.error || 'ImageKit no pudo guardar la imagen.' }, uploadedResponse.status || 502);
-  const previousImage = category.image || '';
+  const previousImages = [...new Set(matches.map((item) => item?.image).filter((image) => image && image !== uploaded.image))];
+  category.name = name;
   category.image = uploaded.image;
-  catalog.categories = categories;
+  const mergedCategories = [];
+  let inserted = false;
+  for (const item of categories) {
+    if (normalizeCategoryImageKey(item?.name) === categoryKey) {
+      if (!inserted) { mergedCategories.push(category); inserted = true; }
+      continue;
+    }
+    mergedCategories.push(item);
+  }
+  if (!inserted) mergedCategories.push(category);
+  catalog.categories = mergedCategories;
   await env.DB.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").bind(JSON.stringify(catalog)).run();
-  const cleanup = previousImage ? await deleteReplacedImageKitFiles(env, [previousImage]) : { deleted: 0, failed: 0 };
+  const cleanup = previousImages.length ? await deleteReplacedImageKitFiles(env, previousImages) : { deleted: 0, failed: 0 };
   return json({ ok: true, name: category.name, image: category.image, cleanup });
 }
 
