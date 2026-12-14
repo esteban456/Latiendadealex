@@ -59,6 +59,54 @@ export async function onRequest(context) {
   }
 }
 
+function applyCatalogDiscounts(products, rules = []) {
+  const ranks = { price: 1, category: 2, subcategory: 3, product: 4 };
+  const activeRules = (Array.isArray(rules) ? rules : [])
+    .filter((rule) => rule && rule.active !== false && Number(rule.percent) > 0 && Number(rule.percent) <= 95)
+    .map((rule, index) => ({ rule, index }))
+    .sort((a, b) => (ranks[b.rule.type] || 0) - (ranks[a.rule.type] || 0) || a.index - b.index)
+    .map((item) => item.rule);
+  const key = (value) => normalize(String(value || ''));
+  return products.map((source) => {
+    const product = { ...source };
+    const listedPrice = Number(product.price) || 0;
+    const basePrice = Number(product.compareAt) > listedPrice ? Number(product.compareAt) : listedPrice;
+    const categories = (product.categories || []).map((item) => typeof item === 'string' ? item : item?.name || '');
+    const mainCategory = categories[0] || '';
+    const sku = String(product.sku || '').trim().toUpperCase();
+    const rule = activeRules.find((item) => {
+      if (item.type === 'product') return (item.productId && item.productId === product.id) || (item.sku && String(item.sku).trim().toUpperCase() === sku);
+      if (item.type === 'subcategory') return key(item.category) === key(mainCategory) && key(item.subcategory) === key(product.brand);
+      if (item.type === 'category') return categories.some((name) => key(name) === key(item.category));
+      if (item.type === 'price') {
+        const min = Math.max(0, Number(item.minPrice) || 0);
+        const max = Number(item.maxPrice) || 0;
+        return basePrice >= min && (!max || basePrice <= max);
+      }
+      return false;
+    });
+    if (!rule || basePrice <= 1) return product;
+    const hasManualPriceDiscount = Number(product.compareAt) > listedPrice;
+    if (hasManualPriceDiscount && rule.type !== 'product') return product;
+    const rawPrice = basePrice * (1 - Number(rule.percent) / 100);
+    let discounted = Math.round(rawPrice / 100) * 100;
+    if (discounted >= basePrice) discounted = Math.max(1, basePrice - 1);
+    discounted = Math.max(1, discounted);
+    const variants = Array.isArray(product.variants) ? product.variants : [];
+    const hasCredit = variants.some((variant) => /cr[eé]dito/i.test(String(variant.label || '')));
+    let cashIndex = variants.findIndex((variant) => /contado|precio único|precio unico/i.test(String(variant.label || '')));
+    if (cashIndex < 0 && !hasCredit && variants.length) cashIndex = 0;
+    if (cashIndex >= 0) product.variants = variants.map((variant, index) => index === cashIndex ? { ...variant, price: discounted } : variant);
+    product.price = discounted;
+    product.compareAt = basePrice;
+    product.discount = {
+      ruleId: rule.id, name: rule.name, type: rule.type, percent: Number(rule.percent),
+      amount: basePrice - discounted, originalPrice: basePrice, price: discounted,
+    };
+    return product;
+  });
+}
+
 async function catalogResponse(db, url, env) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const [meta, rows] = await Promise.all([
@@ -66,7 +114,8 @@ async function catalogResponse(db, url, env) {
     db.prepare('SELECT data FROM products').all(),
   ]);
   const catalog = meta?.data ? JSON.parse(meta.data) : { generatedAt: null, categories: [], counts: {} };
-  const products = (rows.results || []).map((row) => normalizeAvailability(JSON.parse(row.data)));
+  const storedRules = Array.isArray(catalog.discountRules) ? catalog.discountRules : [];
+  const products = applyCatalogDiscounts((rows.results || []).map((row) => normalizeAvailability(JSON.parse(row.data))), storedRules);
   catalog.counts = { ...(catalog.counts || {}), available: products.filter((product) => product.active).length };
   const q = normalize(url.searchParams.get('q') || '');
   const category = normalize(url.searchParams.get('category') || '');
@@ -107,7 +156,9 @@ async function catalogResponse(db, url, env) {
   else if (sort === 'novedad') filtered.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
   else filtered.sort((a, b) => Number(b.available) - Number(a.available) || (b.sales || 0) - (a.sales || 0));
   const total = filtered.length;
-  return json({ ...catalog, products: filtered.slice(offset, offset + limit).map((product) => withImageKit(product, env)), pagination: { total, offset, limit, hasMore: offset + limit < total } });
+  const publicCatalog = { ...catalog };
+  delete publicCatalog.discountRules;
+  return json({ ...publicCatalog, products: filtered.slice(offset, offset + limit).map((product) => withImageKit(product, env)), pagination: { total, offset, limit, hasMore: offset + limit < total } });
 }
 
 async function refreshCatalogMeta(db) {
@@ -435,6 +486,8 @@ async function adminApi(request, url, env) {
     body = await readJson(request, url.pathname.endsWith('/upload') ? 5_500_000 : 1_000_000);
     if (!body.csrf || body.csrf !== getCookie(request, 'admin_csrf')) return json({ error: 'La sesión expiró. Vuelve a iniciar sesión.' }, 403);
   }
+  if (request.method === 'GET' && url.pathname === '/api/admin/discounts') return adminListDiscountRules(env.DB);
+  if (request.method === 'POST' && url.pathname === '/api/admin/discounts') return adminSaveDiscountRules(env.DB, body);
   if (request.method === 'GET' && url.pathname === '/api/admin/products') {
     try {
       return await adminList(env.DB, url, env);
@@ -541,6 +594,63 @@ async function adminApi(request, url, env) {
   return json({ error: 'Ruta de administración no encontrada.' }, 404);
 }
 
+async function adminListDiscountRules(db) {
+  if (!db) return json({ error: 'No está disponible la base de datos del catálogo.' }, 503);
+  const row = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
+  let catalog = {};
+  try { catalog = row?.data ? JSON.parse(row.data) : {}; } catch { catalog = {}; }
+  return json({ rules: Array.isArray(catalog.discountRules) ? catalog.discountRules : [] });
+}
+
+async function adminSaveDiscountRules(db, body) {
+  if (!db) return json({ error: 'No está disponible la base de datos del catálogo.' }, 503);
+  const rows = Array.isArray(body.rules) ? body.rules : [];
+  if (rows.length > 200) return json({ error: 'Puedes guardar hasta 200 reglas de descuento.' }, 400);
+  const previousRow = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
+  let catalog = {};
+  try { catalog = previousRow?.data ? JSON.parse(previousRow.data) : {}; } catch { catalog = {}; }
+  const previousRules = Array.isArray(catalog.discountRules) ? catalog.discountRules : [];
+  const oldById = new Map(previousRules.map((rule) => [rule.id, rule]));
+  const cleaned = [];
+  const ids = new Set();
+  for (const raw of rows) {
+    const rule = raw && typeof raw === 'object' ? raw : {};
+    const id = clean(rule.id, 80);
+    const name = clean(rule.name, 80);
+    const type = String(rule.type || '');
+    const percent = Number(rule.percent);
+    if (!id || ids.has(id) || !name) return json({ error: 'Cada descuento necesita un nombre y un identificador único.' }, 400);
+    if (!['category', 'subcategory', 'product', 'price'].includes(type)) return json({ error: 'El tipo de descuento no es válido.' }, 400);
+    if (!Number.isFinite(percent) || percent < 1 || percent > 95) return json({ error: 'El porcentaje debe estar entre 1% y 95%.' }, 400);
+    const item = { id, name, type, percent, active: rule.active !== false, createdAt: clean(rule.createdAt, 40) || oldById.get(id)?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
+    if (type === 'category') {
+      item.category = clean(rule.category, 100);
+      if (!item.category) return json({ error: 'Elige la categoría de la promoción.' }, 400);
+    }
+    if (type === 'subcategory') {
+      item.category = clean(rule.category, 100);
+      item.subcategory = clean(rule.subcategory, 100);
+      if (!item.category || !item.subcategory) return json({ error: 'Elige la categoría y la subcategoría.' }, 400);
+    }
+    if (type === 'product') {
+      item.productId = clean(rule.productId, 120);
+      item.sku = clean(rule.sku, 120).trim().toUpperCase();
+      item.productLabel = clean(rule.productLabel, 220);
+      if (!item.productId && !item.sku) return json({ error: 'Busca y selecciona el producto que recibirá el descuento.' }, 400);
+    }
+    if (type === 'price') {
+      item.minPrice = Number(rule.minPrice);
+      item.maxPrice = rule.maxPrice === null || rule.maxPrice === '' || typeof rule.maxPrice === 'undefined' ? null : Number(rule.maxPrice);
+      if (!Number.isFinite(item.minPrice) || item.minPrice < 0 || (item.maxPrice !== null && (!Number.isFinite(item.maxPrice) || item.maxPrice < item.minPrice))) return json({ error: 'Revisa el rango de precios de la promoción.' }, 400);
+    }
+    ids.add(id);
+    cleaned.push(item);
+  }
+  catalog.discountRules = cleaned;
+  await db.prepare("INSERT INTO catalog_meta (id, data) VALUES ('catalog', ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").bind(JSON.stringify(catalog)).run();
+  return json({ ok: true, rules: cleaned });
+}
+
 async function adminCreateCategory(db, body) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const name = clean(body.name, 100);
@@ -596,7 +706,7 @@ async function adminList(db, url, env) {
   };
   products = products.filter((product) => {
     if (id && product.id !== id) return false;
-    if (q && !normalize(`${product.name} ${product.brand || ''} ${product.id} ${(product.categories || []).map((cat) => cat.name).join(' ')}`).includes(q)) return false;
+    if (q && !normalize(`${product.name} ${product.brand || ''} ${product.id} ${product.sku || ''} ${product.reference || ''} ${(product.variants || []).map((variant) => variant.sku || '').join(' ')} ${(product.categories || []).map((cat) => cat.name).join(' ')}`).includes(q)) return false;
     if (category && !(product.categories || []).some((cat) => cat.name === category)) return false;
     if (subcategory) {
       const wantedSubcategory = normalize(subcategory);
@@ -1281,8 +1391,15 @@ async function checkout(request, env) {
   const raw = await readJson(request);
   const items = Array.isArray(raw.items) ? raw.items : [];
   if (!items.length) return json({ error: 'El carrito está vacío.' }, 400);
-  const rows = await env.DB.prepare('SELECT data FROM products').all();
-  const byId = new Map(rows.results.map((row) => { const product = normalizeAvailability(JSON.parse(row.data)); return [product.id, product]; }));
+  const [rows, catalogRow] = await Promise.all([
+    env.DB.prepare('SELECT data FROM products').all(),
+    env.DB.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first(),
+  ]);
+  let catalogMeta = {};
+  try { catalogMeta = catalogRow?.data ? JSON.parse(catalogRow.data) : {}; } catch { catalogMeta = {}; }
+  const rules = Array.isArray(catalogMeta.discountRules) ? catalogMeta.discountRules : [];
+  const checkoutProducts = applyCatalogDiscounts((rows.results || []).map((row) => normalizeAvailability(JSON.parse(row.data))), rules);
+  const byId = new Map(checkoutProducts.map((product) => [product.id, product]));
   const lines = [];
   for (const item of items.slice(0, 50)) {
     const product = byId.get(String(item.id || ''));

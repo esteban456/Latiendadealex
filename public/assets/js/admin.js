@@ -150,6 +150,7 @@ async function enterPanel() {
   $('#admin-total').textContent = data.total.toLocaleString('es-CO');
   try {
     await loadProducts();
+    await loadDiscountRules();
   } catch (error) {
     notice(`Sesión válida, pero no se pudo cargar toda la información del panel: ${error.message}`, 'error');
   }
@@ -176,6 +177,7 @@ async function loadProducts() {
   state.total = data.total;
   state.categories = data.categories || [];
   catalogSubcategories = { ...defaultCatalogSubcategories, ...(data.subcategoryMap || {}) };
+  refreshDiscountTaxonomy();
   $('#category-filter').innerHTML = '<option value="">Todas las categorías</option>' + state.categories.map((category) => `<option value="${escapeHtml(category.name)}">${escapeHtml(category.name)}</option>`).join('');
   $('#category-filter').value = state.category;
   paintSubcategoryOptions();
@@ -1269,3 +1271,203 @@ $('#delete-all-images')?.addEventListener('click', async () => {
     } finally { save.textContent = 'Guardar portada'; }
   });
 })();
+
+
+// Reglas de descuentos por catálogo: se guardan en metadatos y se aplican en el servidor.
+let discountRules = [];
+let discountProductChoices = new Map();
+let discountProductSearchTimer = 0;
+const discountModal = $('#discount-rule-modal');
+const discountForm = $('#discount-form');
+
+function discountNotice(message, kind = '') {
+  const node = $('#discount-rule-notice');
+  node.textContent = message || '';
+  node.className = 'notice ' + kind;
+  node.hidden = !message;
+}
+function discountFormNotice(message, kind = '') {
+  const node = $('#discount-form-notice');
+  node.textContent = message || '';
+  node.className = 'notice ' + kind;
+  node.hidden = !message;
+}
+function discountKey(value) {
+  return String(value || '').toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '');
+}
+function refreshDiscountTaxonomy() {
+  const categories = state.categories || [];
+  ['#discount-category', '#discount-subcategory-category'].forEach((selector) => {
+    const select = $(selector);
+    if (!select) return;
+    const selected = select.value;
+    select.innerHTML = categories.map((item) => '<option value="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</option>').join('');
+    if (categories.some((item) => item.name === selected)) select.value = selected;
+  });
+  paintDiscountSubcategories();
+}
+function paintDiscountSubcategories() {
+  const parent = $('#discount-subcategory-category')?.value || '';
+  const key = discountKey(parent);
+  const parentName = Object.keys(catalogSubcategories).find((name) => discountKey(name) === key);
+  const options = parentName ? catalogSubcategories[parentName] || [] : [];
+  const select = $('#discount-subcategory');
+  if (!select) return;
+  const selected = select.value;
+  select.innerHTML = options.map((name) => '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>').join('');
+  if (options.includes(selected)) select.value = selected;
+}
+function discountFieldsForType() {
+  const type = $('#discount-type').value;
+  document.querySelectorAll('[data-discount-field]').forEach((field) => {
+    field.hidden = field.dataset.discountField !== type;
+  });
+  if (type === 'subcategory') paintDiscountSubcategories();
+}
+function discountRuleSummary(rule) {
+  if (rule.type === 'category') return 'Categoría: ' + (rule.category || '');
+  if (rule.type === 'subcategory') return 'Subcategoría: ' + (rule.subcategory || '') + (rule.category ? ' · ' + rule.category : '');
+  if (rule.type === 'product') return 'Producto: ' + (rule.productLabel || rule.sku || rule.productId || 'seleccionado');
+  const min = Number(rule.minPrice) || 0;
+  const max = Number(rule.maxPrice) || 0;
+  return 'Precio normal de contado: desde ' + formatMoney(min) + (max > 0 ? ' hasta ' + formatMoney(max) : ' en adelante');
+}
+function renderDiscountRules() {
+  $('#discount-rules-count').textContent = discountRules.length + (discountRules.length === 1 ? ' promoción' : ' promociones');
+  $('#discount-rules-empty').hidden = discountRules.length > 0;
+  $('#discount-rules-list').innerHTML = discountRules.map((rule) => '<article class="discount-rule-card"><div><h3>' + escapeHtml(rule.name || 'Promoción') + '</h3><p>' + escapeHtml(discountRuleSummary(rule)) + '</p><div class="discount-rule-meta"><span class="order-payment ' + (rule.active ? 'paid' : '') + '">' + (rule.active ? 'Activa' : 'Pausada') + '</span><span class="subtle">Prioridad: ' + ({product:'Producto',subcategory:'Subcategoría',category:'Categoría',price:'Rango de precio'}[rule.type] || '—') + '</span></div></div><div class="discount-rule-actions"><strong class="discount-rule-percent">−' + Number(rule.percent || 0) + '%</strong><button class="small-button" type="button" data-discount-edit="' + escapeHtml(rule.id) + '">Editar</button><button class="small-button" type="button" data-discount-toggle="' + escapeHtml(rule.id) + '">' + (rule.active ? 'Pausar' : 'Activar') + '</button><button class="small-button danger-text" type="button" data-discount-delete="' + escapeHtml(rule.id) + '">Eliminar</button></div></article>').join('');
+}
+async function loadDiscountRules() {
+  const data = await request('/api/admin/discounts');
+  discountRules = Array.isArray(data.rules) ? data.rules : [];
+  refreshDiscountTaxonomy();
+  renderDiscountRules();
+}
+async function saveDiscountRules(nextRules, successMessage) {
+  const button = $('#discount-save');
+  if (button) button.disabled = true;
+  try {
+    const data = await request('/api/admin/discounts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csrf: state.csrf, rules: nextRules }),
+    });
+    discountRules = Array.isArray(data.rules) ? data.rules : nextRules;
+    renderDiscountRules();
+    discountNotice(successMessage, 'success');
+    return true;
+  } catch (error) {
+    discountFormNotice(error.message, 'error');
+    discountNotice(error.message, 'error');
+    return false;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+function openDiscountEditor(rule = null) {
+  discountForm.reset();
+  $('#discount-edit-id').value = rule?.id || '';
+  $('#discount-rule-title').textContent = rule ? 'Editar descuento' : 'Crear descuento';
+  $('#discount-name').value = rule?.name || '';
+  refreshDiscountTaxonomy();
+  $('#discount-type').value = rule?.type || 'category';
+  if (rule?.category) {
+    $('#discount-category').value = rule.category;
+    $('#discount-subcategory-category').value = rule.category;
+  }
+  paintDiscountSubcategories();
+  $('#discount-subcategory').value = rule?.subcategory || '';
+  $('#discount-product-id').value = rule?.productId || '';
+  $('#discount-product-sku').value = rule?.sku || '';
+  $('#discount-product-search').value = rule?.productLabel || (rule?.sku ? 'SKU ' + rule.sku : '');
+  $('#discount-min-price').value = rule?.minPrice ?? 0;
+  $('#discount-max-price').value = rule?.maxPrice ?? '';
+  $('#discount-percent').value = rule?.percent ?? '';
+  $('#discount-active').checked = rule?.active !== false;
+  discountFieldsForType();
+  discountFormNotice('');
+  discountModal.hidden = false;
+  document.body.classList.add('modal-open');
+  $('#discount-name').focus();
+}
+function closeDiscountEditor() {
+  discountModal.hidden = true;
+  document.body.classList.remove('modal-open');
+  discountFormNotice('');
+}
+$('#discount-create').addEventListener('click', () => openDiscountEditor());
+$('#discount-close').addEventListener('click', closeDiscountEditor);
+$('#discount-cancel').addEventListener('click', closeDiscountEditor);
+discountModal.addEventListener('click', (event) => { if (event.target === discountModal) closeDiscountEditor(); });
+$('#discount-type').addEventListener('change', discountFieldsForType);
+$('#discount-subcategory-category').addEventListener('change', paintDiscountSubcategories);
+$('#discount-category').addEventListener('change', () => {});
+$('#discount-product-search').addEventListener('input', () => {
+  clearTimeout(discountProductSearchTimer);
+  const query = $('#discount-product-search').value.trim();
+  $('#discount-product-id').value = '';
+  $('#discount-product-sku').value = '';
+  discountProductSearchTimer = setTimeout(async () => {
+    if (query.length < 2) return;
+    try {
+      const params = new URLSearchParams({ q: query, limit: '15', offset: '0' });
+      const data = await request('/api/admin/products?' + params);
+      discountProductChoices = new Map();
+      $('#discount-product-options').innerHTML = (data.products || []).map((product) => {
+        const value = product.name + ' — ' + (product.sku || product.id);
+        discountProductChoices.set(value, product);
+        return '<option value="' + escapeHtml(value) + '"></option>';
+      }).join('');
+    } catch (error) { discountFormNotice(error.message, 'error'); }
+  }, 250);
+});
+$('#discount-product-search').addEventListener('change', () => {
+  const product = discountProductChoices.get($('#discount-product-search').value);
+  if (!product) return;
+  $('#discount-product-id').value = product.id || '';
+  $('#discount-product-sku').value = product.sku || '';
+});
+discountForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const type = $('#discount-type').value;
+  const rule = {
+    id: $('#discount-edit-id').value || crypto.randomUUID(),
+    name: $('#discount-name').value.trim(),
+    type,
+    percent: Number($('#discount-percent').value),
+    active: $('#discount-active').checked,
+    createdAt: discountRules.find((item) => item.id === $('#discount-edit-id').value)?.createdAt || new Date().toISOString(),
+  };
+  if (type === 'category') rule.category = $('#discount-category').value;
+  if (type === 'subcategory') { rule.category = $('#discount-subcategory-category').value; rule.subcategory = $('#discount-subcategory').value; }
+  if (type === 'product') {
+    rule.productId = $('#discount-product-id').value;
+    rule.sku = $('#discount-product-sku').value;
+    rule.productLabel = $('#discount-product-search').value.trim();
+    if (!rule.productId && !rule.sku) return discountFormNotice('Busca el producto y selecciona una opción de la lista.', 'error');
+  }
+  if (type === 'price') {
+    rule.minPrice = Number($('#discount-min-price').value) || 0;
+    rule.maxPrice = Number($('#discount-max-price').value) || null;
+    if (rule.maxPrice && rule.maxPrice < rule.minPrice) return discountFormNotice('El precio máximo debe ser mayor o igual al mínimo.', 'error');
+  }
+  const next = discountRules.filter((item) => item.id !== rule.id);
+  next.push(rule);
+  const saved = await saveDiscountRules(next, 'Descuento guardado.');
+  if (saved) closeDiscountEditor();
+});
+$('#discount-rules-list').addEventListener('click', async (event) => {
+  const edit = event.target.closest('[data-discount-edit]');
+  const toggle = event.target.closest('[data-discount-toggle]');
+  const remove = event.target.closest('[data-discount-delete]');
+  if (edit) { const rule = discountRules.find((item) => item.id === edit.dataset.discountEdit); if (rule) openDiscountEditor(rule); return; }
+  if (toggle) {
+    const next = discountRules.map((rule) => rule.id === toggle.dataset.discountToggle ? { ...rule, active: !rule.active } : rule);
+    await saveDiscountRules(next, 'Estado de la promoción actualizado.');
+  }
+  if (remove) {
+    const rule = discountRules.find((item) => item.id === remove.dataset.discountDelete);
+    if (!rule || !confirm('¿Eliminar la promoción “' + rule.name + '”?')) return;
+    const saved = await saveDiscountRules(discountRules.filter((item) => item.id !== rule.id), 'Promoción eliminada.');
+    if (saved) discountNotice('Promoción eliminada.', 'success');
+  }
+});
