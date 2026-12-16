@@ -299,7 +299,12 @@
           : `Se agregaron ${processed} productos nuevos. Se omitieron ${skipped} duplicados (${skippedBySku} por SKU y ${skippedByNameCategory} por nombre y categoría).`);
       message(resultText, failed ? 'error' : 'success');
       button.textContent = updating ? 'Actualizar por SKU' : 'Importar productos';
-      setTimeout(() => window.location.reload(), 1800);
+      // Keep the administrator in the current panel and refresh only the product table.
+      if (typeof window.loadProducts === 'function') {
+        try { await window.loadProducts(); } catch (refreshError) { console.warn('Could not refresh admin product list:', refreshError); }
+      }
+      button.disabled = true;
+      button.textContent = updating ? 'Actualización terminada' : 'Importación terminada';
     } catch (error) {
       message(error.message || 'No se pudo completar el proceso.', 'error');
       button.disabled = false; button.textContent = updating ? 'Actualizar por SKU' : 'Importar productos';
