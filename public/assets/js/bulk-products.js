@@ -3,6 +3,7 @@
   const modal = $('#bulk-products-modal');
   if (!modal) return;
   let rows = [];
+  let mode = 'add';
   let previewPage = 0;
   const previewPageSize = 100;
 
@@ -102,11 +103,15 @@
     ].filter((item) => item.name || item.option);
     const variationPrice = number(pick(record, aliases.variationPrice));
     const credit = String(pick(record, aliases.credit)).toLowerCase();
+    const description = String(pick(record, aliases.description) || '').trim().slice(0, 500);
     return {
       sourceRow: Number(record.__sourceRow) || 0,
       name, sku, brand,
-      cost, price, discountPrice, active, category,
-      description: String(pick(record, aliases.description) || '').trim().slice(0, 500),
+      cost, price, discountPrice, active, category, description,
+      hasCost: cost > 0,
+      hasPrice: price > 0,
+      hasDiscountPrice: discountPrice > 0,
+      hasName: Boolean(name), hasCategory: Boolean(rawCategory), hasDescription: Boolean(description), hasBrand: Boolean(explicitBrand), hasActive: activeValue !== '',
       variations, variationPrice, image: images[0] || '', images,
       offerCredit: !['no', 'no ofrecer', 'false', '0'].includes(credit),
     };
@@ -155,20 +160,26 @@
     node.textContent = text; node.className = `notice ${kind}`; node.hidden = !text;
   }
 
+  function validRow(item) {
+    if (mode === 'update') return Boolean(item.sku) && (item.hasName || item.hasCategory || item.hasDescription || item.hasBrand || item.hasCost || item.hasPrice || item.hasActive);
+    return Boolean(item.name && item.category && (item.cost > 0 || item.price > 0 || item.discountPrice > 0));
+  }
+
   function render() {
     const preview = $('#bulk-products-preview');
-    const valid = rows.filter((item) => item.name && item.category && (item.cost > 0 || item.price > 0 || item.discountPrice > 0));
+    const valid = rows.filter(validRow);
     const invalid = rows.length - valid.length;
     const pageCount = Math.max(1, Math.ceil(rows.length / previewPageSize));
     previewPage = Math.min(previewPage, pageCount - 1);
     const start = previewPage * previewPageSize;
     const visibleRows = rows.slice(start, start + previewPageSize);
     $('#bulk-products-summary').textContent = rows.length
-      ? `${rows.length} filas con datos: ${valid.length} listas para importar y ${invalid} para revisar. Mostrando ${start + 1}–${Math.min(start + previewPageSize, rows.length)}.`
+      ? `${rows.length} filas con datos: ${valid.length} listas para ${mode === 'update' ? 'actualizar' : 'importar'} y ${invalid} para revisar. Mostrando ${start + 1}–${Math.min(start + previewPageSize, rows.length)}.`
       : 'Aún no has seleccionado un archivo.';
     preview.innerHTML = visibleRows.map((item, index) => {
-      const ok = item.name && item.category && (item.cost > 0 || item.price > 0 || item.discountPrice > 0);
-      const reason = ok ? 'Lista' : (!item.name ? 'Falta nombre' : !item.category ? 'Falta categoría' : 'Precio inválido');
+      const ok = validRow(item);
+      const reason = ok ? (mode === 'update' ? 'Se buscará por SKU; las imágenes se conservan' : 'Lista para agregar')
+        : (mode === 'update' ? (!item.sku ? 'Falta SKU' : 'No hay datos para actualizar') : (!item.name ? 'Falta nombre' : !item.category ? 'Falta categoría' : 'Precio inválido'));
       const rowNumber = item.sourceRow || start + index + 2;
       return `<tr><td>${rowNumber}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.category)}</td><td>${item.cost ? item.cost.toLocaleString('es-CO') : '—'}</td><td class="${ok ? '' : 'danger-text'}">${reason}</td></tr>`;
     }).join('');
@@ -183,9 +194,10 @@
     pager.innerHTML = `<span class="subtle">Página ${previewPage + 1} de ${pageCount}</span><button type="button" class="button secondary" data-page="prev" ${previewPage === 0 ? 'disabled' : ''}>Anterior</button><button type="button" class="button secondary" data-page="next" ${previewPage >= pageCount - 1 ? 'disabled' : ''}>Siguiente</button>`;
     pager.querySelector('[data-page="prev"]').onclick = () => { previewPage -= 1; render(); };
     pager.querySelector('[data-page="next"]').onclick = () => { previewPage += 1; render(); };
-    $('#bulk-products-submit').disabled = valid.length === 0;
+    const submit = $('#bulk-products-submit');
+    submit.disabled = valid.length === 0;
+    submit.textContent = mode === 'update' ? 'Actualizar por SKU' : 'Importar productos';
   }
-
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   }
@@ -195,7 +207,22 @@
     rows = []; previewPage = 0; $('#bulk-products-file').value = ''; message(''); render();
   }
 
-  $('#bulk-products-open').addEventListener('click', () => { modal.hidden = false; document.body.classList.add('modal-open'); });
+  function setMode(next) {
+    mode = next;
+    const updating = mode === 'update';
+    $('#bulk-mode-add').setAttribute('aria-pressed', String(!updating));
+    $('#bulk-mode-update').setAttribute('aria-pressed', String(updating));
+    $('#bulk-products-title').textContent = updating ? 'Actualizar productos existentes' : 'Importar productos nuevos';
+    $('#bulk-products-help').innerHTML = updating
+      ? 'Sube Excel o CSV con la columna <code>REFERENCIA - SKU</code>. Solo se actualizarán productos encontrados por SKU; filas vacías no borran datos. Puedes incluir COSTO para recalcular contado/crédito con la plantilla, o PRECIO para cambiar el precio directamente. <strong>Las imágenes y sus vínculos de ImageKit se conservan.</strong> Los SKU que no existan se omiten.'
+      : 'Sube un Excel (.xlsx) o CSV. Columnas admitidas: <code>NOMBRE PRODUCTO, REFERENCIA - SKU, DESCRIPCION, PRECIO, PRECIO CON DESCUENTO, CATEGORIAS, COSTO, ACTIVO</code>. Los SKU que ya existen se omiten y los productos nuevos se agregan. Las imágenes son opcionales.';
+    render();
+  }
+
+  $('#bulk-mode-add').addEventListener('click', () => setMode('add'));
+  $('#bulk-mode-update').addEventListener('click', () => setMode('update'));
+  $('#bulk-products-open').addEventListener('click', () => { setMode('add'); modal.hidden = false; document.body.classList.add('modal-open'); });
+  $('#bulk-products-update-open').addEventListener('click', () => { setMode('update'); modal.hidden = false; document.body.classList.add('modal-open'); });
   $('#bulk-products-close').addEventListener('click', close);
   $('#bulk-products-cancel').addEventListener('click', close);
   $('#bulk-products-file').addEventListener('change', async (event) => {
@@ -209,7 +236,6 @@
       rows = nonEmptyRecords.map(toProduct);
       const skipped = records.length - nonEmptyRecords.length;
       if (skipped) message(`Se omitieron ${skipped} filas vacías.`);
-
       render();
     } catch (error) {
       rows = []; render(); message(error.message || 'No se pudo leer el archivo.', 'error');
@@ -217,20 +243,18 @@
   });
 
   $('#bulk-products-submit').addEventListener('click', async () => {
-    const products = rows.filter((item) => item.name && item.category && (item.cost > 0 || item.price > 0 || item.discountPrice > 0));
+    const products = rows.filter(validRow);
     const button = $('#bulk-products-submit');
-    button.disabled = true; button.textContent = 'Importando…'; message('Guardando productos, espera un momento…');
+    const updating = mode === 'update';
+    button.disabled = true; button.textContent = updating ? 'Actualizando…' : 'Importando…';
+    message(updating ? 'Buscando los SKU y actualizando los datos. Las imágenes se conservarán…' : 'Guardando productos, espera un momento…');
     try {
       const sessionResponse = await fetch('/api/admin/session', { credentials: 'same-origin' });
       const session = await sessionResponse.json();
       if (!session.authenticated || !session.csrf) throw new Error('La sesión expiró. Vuelve a entrar al panel.');
-      let processed = 0;
-      let failed = 0;
-      let skipped = 0;
-      let skippedBySku = 0;
-      let skippedByNameCategory = 0;
+      let processed = 0, failed = 0, skipped = 0, skippedBySku = 0, skippedByNameCategory = 0, unmatched = 0, unchanged = 0;
       const failureDetails = [];
-      const maxBytes = 700_000; // margen frente al límite del servidor de 1 MB
+      const maxBytes = 700_000;
       const maxProductsPerBatch = 50;
       const batches = [];
       let batch = [];
@@ -238,23 +262,19 @@
       for (const product of products) {
         const candidate = [...batch, product];
         if (batch.length && (candidate.length > maxProductsPerBatch || byteLength(candidate) > maxBytes)) {
-          batches.push(batch);
-          batch = [product];
-        } else {
-          batch = candidate;
-        }
-        if (byteLength(batch) > maxBytes) throw new Error(`El producto "${product.name}" tiene demasiadas URL de imágenes para importarlo en una sola solicitud.`);
+          batches.push(batch); batch = [product];
+        } else batch = candidate;
+        if (byteLength(batch) > maxBytes) throw new Error(`El producto "${product.name || product.sku}" es demasiado grande para una solicitud.`);
       }
       if (batch.length) batches.push(batch);
       for (let index = 0; index < batches.length; index += 1) {
-        const currentBatch = batches[index];
-        const currentNumber = index + 1;
-        button.textContent = `Importando ${currentNumber}/${batches.length}…`;
-        message(`Guardando productos: lote ${currentNumber} de ${batches.length}…`);
-        const response = await fetch('/api/admin/products/bulk', {
+        const currentBatch = batches[index], currentNumber = index + 1;
+        button.textContent = `${updating ? 'Actualizando' : 'Importando'} ${currentNumber}/${batches.length}…`;
+        message(`${updating ? 'Actualizando' : 'Guardando'} lote ${currentNumber} de ${batches.length}…`);
+        const response = await fetch(updating ? '/api/admin/products/update-bulk' : '/api/admin/products/bulk', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ csrf: session.csrf, products: currentBatch }),
+          body: JSON.stringify({ csrf: session.csrf, products: currentBatch, finalBatch: index === batches.length - 1 }),
         });
         const rawResponse = await response.text();
         let data = {};
@@ -263,25 +283,26 @@
           const detail = data.error || data.detail || rawResponse.slice(0, 500) || response.statusText || 'sin detalle del servidor';
           throw new Error(`Lote ${currentNumber}/${batches.length}: HTTP ${response.status} — ${detail}`);
         }
-        processed += Number(data.processed) || 0;
+        processed += Number(updating ? data.updated : data.processed) || 0;
         failed += Number(data.failed) || 0;
-        skipped += Number(data.skipped) || 0;
-        skippedBySku += Number(data.skippedBySku) || 0;
-        skippedByNameCategory += Number(data.skippedByNameCategory) || 0;
+        if (updating) { unmatched += Number(data.unmatched) || 0; unchanged += Number(data.unchanged) || 0; }
+        else { skipped += Number(data.skipped) || 0; skippedBySku += Number(data.skippedBySku) || 0; skippedByNameCategory += Number(data.skippedByNameCategory) || 0; }
         for (const result of (data.results || []).filter((item) => !item.ok).slice(0, 6 - failureDetails.length)) {
-          const product = currentBatch[(Number(result.row) || 0) - 2];
+          const product = currentBatch.find((entry) => entry.sourceRow === Number(result.row));
           failureDetails.push(`Lote ${currentNumber}, fila ${result.row}${product?.name ? ` (${product.name})` : ''}: ${result.error || 'Error desconocido'}`);
         }
       }
-      const text = failed
-        ? `Nuevos: ${processed}. Omitidos por duplicados: ${skipped} (${skippedBySku} por SKU, ${skippedByNameCategory} por nombre y categoría). Filas con error: ${failed}.${failureDetails.length ? ` Detalles: ${failureDetails.join(' | ')}` : ''}`
-        : `Se agregaron ${processed} productos nuevos. Se omitieron ${skipped} duplicados (${skippedBySku} por SKU y ${skippedByNameCategory} por nombre y categoría).`;
-      message(text, failed ? 'error' : 'success');
-      button.textContent = 'Importar productos';
-      setTimeout(() => window.location.reload(), 1600);
+      const resultText = updating
+        ? `Actualizados: ${processed}. SKU no encontrados: ${unmatched}. Sin cambios: ${unchanged}. Errores: ${failed}.${failureDetails.length ? ` Detalles: ${failureDetails.join(' | ')}` : ''} Las imágenes se conservaron.`
+        : (failed
+          ? `Nuevos: ${processed}. Omitidos por duplicados: ${skipped} (${skippedBySku} por SKU, ${skippedByNameCategory} por nombre y categoría). Filas con error: ${failed}.${failureDetails.length ? ` Detalles: ${failureDetails.join(' | ')}` : ''}`
+          : `Se agregaron ${processed} productos nuevos. Se omitieron ${skipped} duplicados (${skippedBySku} por SKU y ${skippedByNameCategory} por nombre y categoría).`);
+      message(resultText, failed ? 'error' : 'success');
+      button.textContent = updating ? 'Actualizar por SKU' : 'Importar productos';
+      setTimeout(() => window.location.reload(), 1800);
     } catch (error) {
-      message(error.message || 'No se pudo completar la importación.', 'error');
-      button.disabled = false; button.textContent = 'Importar productos';
+      message(error.message || 'No se pudo completar el proceso.', 'error');
+      button.disabled = false; button.textContent = updating ? 'Actualizar por SKU' : 'Importar productos';
     }
   });
 })();

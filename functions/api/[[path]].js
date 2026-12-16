@@ -549,6 +549,14 @@ async function adminApi(request, url, env) {
     ]);
     return json({ ok: true, deleted: Number(results[1]?.meta?.changes || 0) });
   }
+  if (request.method === 'POST' && url.pathname === '/api/admin/products/update-bulk') {
+    try {
+      return await adminBulkUpdateProducts(env.DB, body);
+    } catch (error) {
+      console.error('adminBulkUpdateProducts error:', error);
+      return json({ error: `Error al actualizar productos: ${String(error?.message || error).slice(0, 240)}` }, 500);
+    }
+  }
   if (request.method === 'POST' && url.pathname === '/api/admin/products/bulk') {
     try {
       return await adminBulkSave(env.DB, body);
@@ -1022,6 +1030,85 @@ function priceForCost(cost) {
   else { contado = value * 1.2; credito = value * 1.3; }
   const round = (amount) => Math.round(amount / 100) * 100;
   return { contado: round(contado), credito: round(credito) };
+}
+
+async function adminBulkUpdateProducts(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const rows = Array.isArray(body.products) ? body.products : [];
+  if (!rows.length || rows.length > 100) return json({ error: 'Envía entre 1 y 100 filas por lote.' }, 400);
+  const results = [];
+  const updates = [];
+  let unmatched = 0;
+  let unchanged = 0;
+  let categoriesChanged = false;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index] && typeof rows[index] === 'object' ? rows[index] : {};
+    const sku = clean(row.sku || row.reference, 120).trim().toUpperCase();
+    if (!sku) { unmatched += 1; results.push({ row: Number(row.sourceRow) || index + 2, ok: true, skipped: true, reason: 'Falta SKU' }); continue; }
+    const match = await db.prepare("SELECT id, data FROM products WHERE UPPER(TRIM(json_extract(data, '$.sku'))) = ? LIMIT 1").bind(sku).first();
+    if (!match?.id) { unmatched += 1; results.push({ row: Number(row.sourceRow) || index + 2, ok: true, skipped: true, reason: 'SKU no encontrado' }); continue; }
+    let product;
+    try { product = JSON.parse(match.data); } catch { results.push({ row: Number(row.sourceRow) || index + 2, ok: false, error: 'Los datos del producto no se pudieron leer.' }); continue; }
+    let changed = false;
+    const nonEmpty = (value) => value !== null && value !== undefined && String(value).trim() !== '';
+    if (nonEmpty(row.name) && clean(row.name, 200) !== product.name) { product.name = clean(row.name, 200); product.slug = normalize(product.name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 160); changed = true; }
+    if (nonEmpty(row.description) && clean(row.description, 5000) !== product.description) { product.description = clean(row.description, 5000); changed = true; }
+    if (nonEmpty(row.category)) {
+      const category = clean(row.category, 100);
+      const oldNames = (Array.isArray(product.categories) ? product.categories : []).map((item) => item?.name).filter(Boolean);
+      if (oldNames.length !== 1 || normalize(oldNames[0]) !== normalize(category)) {
+        const icon = product.categories?.[0]?.icon || '📦';
+        product.categories = [{ name: category, icon }];
+        product.category = category;
+        categoriesChanged = true;
+        changed = true;
+      }
+    }
+    if (nonEmpty(row.brand) && clean(row.brand, 100) !== product.brand) { product.brand = clean(row.brand, 100); changed = true; }
+    if (row.hasActive && nonEmpty(row.active)) {
+      const active = !['false', '0', 'no', 'inactivo', 'inactive'].includes(String(row.active).trim().toLowerCase());
+      if (active !== (product.active !== false)) {
+        product.active = active; product.available = active;
+        if (Array.isArray(product.variants)) product.variants = product.variants.map((variant) => ({ ...variant, available: active }));
+        changed = true;
+      }
+    }
+    const cost = Number(row.cost);
+    if (row.hasCost && Number.isFinite(cost) && cost > 0) {
+      const plan = productPricingPlan({ ...product, cost });
+      if (plan) {
+        product.cost = cost;
+        product.price = plan.cash;
+        product.compareAt = plan.regularCash;
+        product.maxPrice = plan.hasCredit ? plan.credit : plan.cash;
+        if (Array.isArray(product.variants)) product.variants = product.variants.map((variant) => {
+          const label = String(variant.label || '');
+          if (/contado|precio único|precio unico/i.test(label)) return { ...variant, price: plan.cash };
+          if (/cr[eé]dito/i.test(label)) return { ...variant, price: plan.credit };
+          return variant;
+        });
+        product.pricingUpdatedAt = new Date().toISOString();
+        changed = true;
+      }
+    } else if ((row.hasPrice && Number(row.price) > 0) || (row.hasDiscountPrice && Number(row.discountPrice) > 0)) {
+      const regular = row.hasPrice && Number(row.price) > 0 ? Number(row.price) : (Number(product.compareAt) || Number(product.price));
+      const sale = row.hasDiscountPrice && Number(row.discountPrice) > 0 ? Number(row.discountPrice) : regular;
+      product.price = sale;
+      product.compareAt = regular > sale ? regular : sale;
+      if (Number(row.discountPrice) > 0) product.maxPrice = Number(row.discountPrice);
+      if (Array.isArray(product.variants)) product.variants = product.variants.map((variant, i) => i === 0 ? { ...variant, price: sale } : variant);
+      changed = true;
+    }
+    if (!changed) { unchanged += 1; results.push({ row: Number(row.sourceRow) || index + 2, ok: true, skipped: true, reason: 'Sin cambios' }); continue; }
+    // No se leen ni escriben image, images ni campos de imagen: la asociación de ImageKit queda intacta.
+    updates.push({ id: match.id, data: JSON.stringify(product), row: Number(row.sourceRow) || index + 2 });
+  }
+  if (updates.length) {
+    await db.batch(updates.map((item) => db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));
+    for (const item of updates) results.push({ row: item.row, ok: true, updated: true, id: item.id });
+  }
+  if (body.finalBatch && categoriesChanged) await refreshCatalogMeta(db);
+  return json({ ok: true, updated: updates.length, unmatched, unchanged, failed: results.filter((item) => !item.ok).length, results });
 }
 
 async function adminBulkSave(db, body) {
