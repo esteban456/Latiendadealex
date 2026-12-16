@@ -1036,19 +1036,35 @@ async function adminBulkUpdateProducts(db, body) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const rows = Array.isArray(body.products) ? body.products : [];
   if (!rows.length || rows.length > 100) return json({ error: 'Envía entre 1 y 100 filas por lote.' }, 400);
+  const normalizedRows = rows.map((row, index) => ({
+    row: row && typeof row === 'object' ? row : {},
+    sourceRow: Number(row?.sourceRow) || index + 2,
+    sku: clean(row?.sku || row?.reference, 120).trim().toUpperCase(),
+  }));
+  const skus = [...new Set(normalizedRows.map((item) => item.sku).filter(Boolean))];
+  let existingBySku = new Map();
+  if (skus.length) {
+    const placeholders = skus.map(() => '?').join(', ');
+    const matches = await db.prepare(
+      `SELECT id, data, UPPER(TRIM(json_extract(data, '$.sku'))) AS normalized_sku FROM products WHERE UPPER(TRIM(json_extract(data, '$.sku'))) IN (${placeholders})`,
+    ).bind(...skus).all();
+    for (const productRow of matches.results || []) {
+      const key = String(productRow.normalized_sku || '').trim().toUpperCase();
+      if (key && !existingBySku.has(key)) existingBySku.set(key, productRow);
+    }
+  }
   const results = [];
   const updates = [];
   let unmatched = 0;
   let unchanged = 0;
   let categoriesChanged = false;
-  for (let index = 0; index < rows.length; index += 1) {
-    const row = rows[index] && typeof rows[index] === 'object' ? rows[index] : {};
-    const sku = clean(row.sku || row.reference, 120).trim().toUpperCase();
-    if (!sku) { unmatched += 1; results.push({ row: Number(row.sourceRow) || index + 2, ok: true, skipped: true, reason: 'Falta SKU' }); continue; }
-    const match = await db.prepare("SELECT id, data FROM products WHERE UPPER(TRIM(json_extract(data, '$.sku'))) = ? LIMIT 1").bind(sku).first();
-    if (!match?.id) { unmatched += 1; results.push({ row: Number(row.sourceRow) || index + 2, ok: true, skipped: true, reason: 'SKU no encontrado' }); continue; }
+  for (const entry of normalizedRows) {
+    const { row, sourceRow, sku } = entry;
+    if (!sku) { unmatched += 1; results.push({ row: sourceRow, ok: true, skipped: true, reason: 'Falta SKU' }); continue; }
+    const match = existingBySku.get(sku);
+    if (!match?.id) { unmatched += 1; results.push({ row: sourceRow, ok: true, skipped: true, reason: 'SKU no encontrado' }); continue; }
     let product;
-    try { product = JSON.parse(match.data); } catch { results.push({ row: Number(row.sourceRow) || index + 2, ok: false, error: 'Los datos del producto no se pudieron leer.' }); continue; }
+    try { product = JSON.parse(match.data); } catch { results.push({ row: sourceRow, ok: false, error: 'Los datos del producto no se pudieron leer.' }); continue; }
     let changed = false;
     const nonEmpty = (value) => value !== null && value !== undefined && String(value).trim() !== '';
     if (nonEmpty(row.name) && clean(row.name, 200) !== product.name) { product.name = clean(row.name, 200); product.slug = normalize(product.name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 160); changed = true; }
@@ -1099,9 +1115,9 @@ async function adminBulkUpdateProducts(db, body) {
       if (Array.isArray(product.variants)) product.variants = product.variants.map((variant, i) => i === 0 ? { ...variant, price: sale } : variant);
       changed = true;
     }
-    if (!changed) { unchanged += 1; results.push({ row: Number(row.sourceRow) || index + 2, ok: true, skipped: true, reason: 'Sin cambios' }); continue; }
+    if (!changed) { unchanged += 1; results.push({ row: sourceRow, ok: true, skipped: true, reason: 'Sin cambios' }); continue; }
     // No se leen ni escriben image, images ni campos de imagen: la asociación de ImageKit queda intacta.
-    updates.push({ id: match.id, data: JSON.stringify(product), row: Number(row.sourceRow) || index + 2 });
+    updates.push({ id: match.id, data: JSON.stringify(product), row: sourceRow });
   }
   if (updates.length) {
     await db.batch(updates.map((item) => db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));

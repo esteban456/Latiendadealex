@@ -255,7 +255,7 @@
       let processed = 0, failed = 0, skipped = 0, skippedBySku = 0, skippedByNameCategory = 0, unmatched = 0, unchanged = 0;
       const failureDetails = [];
       const maxBytes = 700_000;
-      const maxProductsPerBatch = 50;
+      const maxProductsPerBatch = 100;
       const batches = [];
       let batch = [];
       const byteLength = (items) => new TextEncoder().encode(JSON.stringify({ csrf: session.csrf, products: items })).length;
