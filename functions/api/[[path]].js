@@ -486,6 +486,8 @@ async function adminApi(request, url, env) {
     body = await readJson(request, url.pathname.endsWith('/upload') ? 5_500_000 : 1_000_000);
     if (!body.csrf || body.csrf !== getCookie(request, 'admin_csrf')) return json({ error: 'La sesión expiró. Vuelve a iniciar sesión.' }, 403);
   }
+  if (request.method === 'GET' && url.pathname === '/api/admin/pricing/preview') return adminPricingPreview(env.DB);
+  if (request.method === 'POST' && url.pathname === '/api/admin/pricing/recalculate') return adminRepriceBatch(env.DB, body);
   if (request.method === 'GET' && url.pathname === '/api/admin/discounts') return adminListDiscountRules(env.DB);
   if (request.method === 'POST' && url.pathname === '/api/admin/discounts') return adminSaveDiscountRules(env.DB, body);
   if (request.method === 'GET' && url.pathname === '/api/admin/products') {
@@ -592,6 +594,95 @@ async function adminApi(request, url, env) {
   if (request.method === 'POST' && url.pathname === '/api/admin/upload-auth') return imageKitUploadAuth(env, body);
   if (request.method === 'POST' && url.pathname === '/api/admin/upload') return uploadImage(env, body);
   return json({ error: 'Ruta de administración no encontrada.' }, 404);
+}
+
+function productPricingPlan(product) {
+  const cost = Number(product.cost);
+  if (!Number.isFinite(cost) || cost <= 0) return null;
+  const prices = priceForCost(cost);
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const currentCashVariant = variants.find((variant) => /contado|precio único|precio unico/i.test(String(variant.label || '')));
+  const currentCreditVariant = variants.find((variant) => /cr[eé]dito/i.test(String(variant.label || '')));
+  const currentCash = Number(currentCashVariant?.price) || Number(product.price) || 0;
+  const currentCompareAt = Number(product.compareAt) || currentCash;
+  const manualDiscount = currentCompareAt > currentCash;
+  const salePrice = manualDiscount
+    ? Math.max(1, Math.min(prices.contado - 1, Math.round((prices.contado * currentCash / currentCompareAt) / 100) * 100))
+    : prices.contado;
+  const hasCredit = Boolean(currentCreditVariant) || Number(product.maxPrice) > currentCash;
+  const currentCredit = Number(currentCreditVariant?.price) || Number(product.maxPrice) || currentCash;
+  return {
+    cost, cash: salePrice, regularCash: prices.contado,
+    credit: hasCredit ? prices.credito : prices.contado,
+    hasCredit, manualDiscount,
+    currentCash, currentCredit,
+    currentCompareAt,
+  };
+}
+
+async function adminPricingPreview(db) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const rows = (await db.prepare('SELECT id, data FROM products ORDER BY rowid').all()).results || [];
+  const summary = { total: rows.length, eligible: 0, withoutCost: 0, changed: 0, tiers: { below200k: 0, from200kTo500k: 0, from500kTo1500k: 0, from1500k: 0 }, examples: [] };
+  for (const row of rows) {
+    let product;
+    try { product = JSON.parse(row.data); } catch { summary.withoutCost += 1; continue; }
+    const plan = productPricingPlan(product);
+    if (!plan) { summary.withoutCost += 1; continue; }
+    summary.eligible += 1;
+    if (plan.cost < 200000) summary.tiers.below200k += 1;
+    else if (plan.cost < 500000) summary.tiers.from200kTo500k += 1;
+    else if (plan.cost < 1500000) summary.tiers.from500kTo1500k += 1;
+    else summary.tiers.from1500k += 1;
+    const differs = plan.cash !== plan.currentCash
+      || (plan.hasCredit && plan.credit !== plan.currentCredit)
+      || plan.regularCash !== plan.currentCompareAt;
+    if (differs) summary.changed += 1;
+    if (summary.examples.length < 15) {
+      summary.examples.push({
+        id: row.id, name: clean(product.name, 200), sku: clean(product.sku, 120), cost: plan.cost,
+        currentCash: plan.currentCash, newCash: plan.cash, regularCash: plan.regularCash,
+        currentCredit: plan.hasCredit ? plan.currentCredit : null, newCredit: plan.hasCredit ? plan.credit : null,
+      });
+    }
+  }
+  return json(summary);
+}
+
+async function adminRepriceBatch(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(body.limit) || 100)));
+  const rows = (await db.prepare('SELECT id, data FROM products ORDER BY rowid LIMIT ? OFFSET ?').bind(limit, offset).all()).results || [];
+  const updates = [];
+  let withoutCost = 0;
+  let unchanged = 0;
+  for (const row of rows) {
+    let product;
+    try { product = JSON.parse(row.data); } catch { withoutCost += 1; continue; }
+    const plan = productPricingPlan(product);
+    if (!plan) { withoutCost += 1; continue; }
+    const variants = Array.isArray(product.variants) ? product.variants.map((variant) => ({ ...variant })) : [];
+    const cashIndex = variants.findIndex((variant) => /contado|precio único|precio unico/i.test(String(variant.label || '')));
+    const creditIndex = variants.findIndex((variant) => /cr[eé]dito/i.test(String(variant.label || '')));
+    if (cashIndex >= 0) variants[cashIndex].price = plan.cash;
+    if (creditIndex >= 0) variants[creditIndex].price = plan.credit;
+    const changed = plan.cash !== plan.currentCash
+      || (plan.hasCredit && plan.credit !== plan.currentCredit)
+      || plan.regularCash !== plan.currentCompareAt;
+    if (!changed) { unchanged += 1; continue; }
+    product.price = plan.cash;
+    product.compareAt = plan.regularCash;
+    product.maxPrice = plan.hasCredit ? plan.credit : plan.cash;
+    product.cost = plan.cost;
+    if (variants.length) product.variants = variants;
+    product.pricingUpdatedAt = new Date().toISOString();
+    updates.push({ id: row.id, data: JSON.stringify(product) });
+  }
+  if (updates.length) {
+    await db.batch(updates.map((item) => db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));
+  }
+  return json({ ok: true, offset, processed: rows.length, updated: updates.length, unchanged, withoutCost, done: rows.length < limit, nextOffset: offset + rows.length });
 }
 
 async function adminListDiscountRules(db) {

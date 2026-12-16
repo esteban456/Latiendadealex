@@ -1471,3 +1471,117 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
     if (saved) discountNotice('Promoción eliminada.', 'success');
   }
 });
+
+
+// Recalcula los productos guardados por lotes pequeños para no saturar D1 ni el Worker.
+(() => {
+  const modal = $('#pricing-recalc-modal');
+  if (!modal) return;
+  let preview = null;
+  let running = false;
+  const noticeNode = $('#pricing-recalc-notice');
+  const startButton = $('#pricing-recalculate-start');
+  const closeButton = $('#pricing-recalc-close');
+  const cancelButton = $('#pricing-recalc-cancel');
+  function pricingNotice(message, kind = '') {
+    noticeNode.textContent = message || '';
+    noticeNode.className = 'notice ' + kind;
+    noticeNode.hidden = !message;
+  }
+  function closeModal() {
+    if (running) return;
+    modal.hidden = true;
+    document.body.classList.remove('modal-open');
+    pricingNotice('');
+    $('#pricing-progress').textContent = '';
+  }
+  function setMoneyChange(before, after) {
+    if (before === null || typeof before === 'undefined') return '—';
+    return formatMoney(before) + ' → ' + formatMoney(after);
+  }
+  function renderPreview(data) {
+    preview = data;
+    $('#pricing-preview-content').hidden = false;
+    const tier = data.tiers || {};
+    const cards = [
+      ['Con costo', data.eligible],
+      ['Precios por actualizar', data.changed],
+      ['Sin costo guardado', data.withoutCost],
+      ['Total del catálogo', data.total],
+    ];
+    $('#pricing-preview-grid').innerHTML = cards.map(([title, value]) => '<div class="pricing-preview-stat"><small>' + escapeHtml(title) + '</small><strong>' + Number(value || 0).toLocaleString('es-CO') + '</strong></div>').join('');
+    const warning = $('#pricing-preview-warning');
+    warning.hidden = !data.withoutCost;
+    warning.textContent = data.withoutCost
+      ? data.withoutCost.toLocaleString('es-CO') + ' productos no tienen un costo guardado. Se omitirán; su precio no se puede deducir con seguridad a partir del precio de venta.'
+      : 'Todos los productos tienen un costo guardado.';
+    $('#pricing-preview-rows').innerHTML = (data.examples || []).map((item) => '<tr><td>' + escapeHtml(item.name || item.id) + '<small>' + escapeHtml(item.sku || item.id) + '</small></td><td>' + formatMoney(item.cost) + '</td><td>' + setMoneyChange(item.currentCash, item.newCash) + '</td><td>' + setMoneyChange(item.currentCredit, item.newCredit) + '</td></tr>').join('');
+    $('#pricing-progress').textContent = 'Tramos: < ' + formatMoney(200000) + ' (' + Number(tier.below200k || 0).toLocaleString('es-CO') + '); $200.000–$499.999 (' + Number(tier.from200kTo500k || 0).toLocaleString('es-CO') + '); $500.000–$1.499.999 (' + Number(tier.from500kTo1500k || 0).toLocaleString('es-CO') + '); desde $1.500.000 (' + Number(tier.from1500k || 0).toLocaleString('es-CO') + ').';
+    startButton.textContent = data.changed
+      ? 'Recalcular ' + data.changed.toLocaleString('es-CO') + ' precios'
+      : 'Los precios ya están actualizados';
+    startButton.disabled = !data.changed;
+  }
+  async function loadPreview() {
+    preview = null;
+    $('#pricing-preview-content').hidden = true;
+    startButton.disabled = true;
+    startButton.textContent = 'Preparando vista previa…';
+    pricingNotice('Leyendo los costos guardados para calcular los nuevos precios…');
+    try {
+      const data = await request('/api/admin/pricing/preview');
+      renderPreview(data);
+      pricingNotice('Vista previa lista. Revisa los cambios antes de aplicarlos.');
+    } catch (error) {
+      pricingNotice(error.message, 'error');
+      startButton.textContent = 'Intentar de nuevo';
+      startButton.disabled = false;
+    }
+  }
+  $('#recalculate-prices-open').addEventListener('click', () => {
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    loadPreview();
+  });
+  closeButton.addEventListener('click', closeModal);
+  cancelButton.addEventListener('click', closeModal);
+  modal.addEventListener('click', (event) => { if (event.target === modal) closeModal(); });
+  startButton.addEventListener('click', async () => {
+    if (!preview || !preview.changed || running) return;
+    if (!confirm('Se recalcularán los precios de contado y crédito de ' + preview.changed.toLocaleString('es-CO') + ' productos que tienen costo. ¿Continuar?')) return;
+    running = true;
+    startButton.disabled = true;
+    cancelButton.disabled = true;
+    closeButton.disabled = true;
+    startButton.textContent = 'Actualizando…';
+    pricingNotice('Actualizando productos en lotes de 100…');
+    let offset = 0, updated = 0, unchanged = 0, withoutCost = 0, batch = 0;
+    try {
+      while (offset < preview.total) {
+        const result = await request('/api/admin/pricing/recalculate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ csrf: state.csrf, offset, limit: 100 }),
+        });
+        if (!result.processed && offset < preview.total) throw new Error('El servidor no devolvió productos para el lote ' + (batch + 1) + '.');
+        batch += 1;
+        offset = result.nextOffset;
+        updated += Number(result.updated || 0);
+        unchanged += Number(result.unchanged || 0);
+        withoutCost += Number(result.withoutCost || 0);
+        $('#pricing-progress').textContent = 'Lote ' + batch + ' · ' + Math.min(offset, preview.total).toLocaleString('es-CO') + ' de ' + preview.total.toLocaleString('es-CO') + ' productos revisados.';
+      }
+      await loadProducts();
+      pricingNotice('Listo: se actualizaron ' + updated.toLocaleString('es-CO') + ' productos; ' + unchanged.toLocaleString('es-CO') + ' ya estaban correctos y ' + withoutCost.toLocaleString('es-CO') + ' se omitieron por no tener costo.', 'success');
+      $('#pricing-progress').textContent = 'Los productos quedaron guardados con la plantilla de precios.';
+      startButton.textContent = 'Precios actualizados';
+    } catch (error) {
+      pricingNotice('El proceso se detuvo después de revisar ' + offset.toLocaleString('es-CO') + ' productos. ' + error.message + ' Puedes volver a ejecutar la acción; los lotes completados ya quedaron guardados.', 'error');
+      startButton.textContent = 'Volver a calcular';
+      startButton.disabled = false;
+    } finally {
+      running = false;
+      cancelButton.disabled = false;
+      closeButton.disabled = false;
+    }
+  });
+})();
