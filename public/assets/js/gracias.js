@@ -167,7 +167,7 @@ async function main() {
   }
 
   try {
-    const response = await fetch(`/api/order?id=${encodeURIComponent(orderId)}`);
+    const response = await fetch(`/api/order?id=${encodeURIComponent(orderId)}`, { headers: proofToken ? { 'X-Order-Proof': proofToken } : {} });
     if (!response.ok) return;
     const order = await response.json();
     sessionStorage.removeItem('alx.lastOrder');

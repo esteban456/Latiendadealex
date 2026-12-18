@@ -51,7 +51,7 @@ export async function onRequest(context) {
     if (route === 'POST /api/my-orders/claim') return claimLegacyOrders(request, env);
     if (route === 'POST /api/my-orders/cancel') return cancelMyOrder(request, env);
     if (route === 'POST /api/order/lookup') return lookupOrder(request, env);
-    if (route === 'GET /api/order') return getOrder(url, env);
+    if (route === 'GET /api/order') return getOrder(request, url, env);
     return json({ error: 'Ruta no encontrada' }, 404);
   } catch (error) {
     console.error('Pages API:', error);
@@ -1583,10 +1583,14 @@ function withImageKit(product, env) {
 async function checkout(request, env) {
   if (!env.DB) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const raw = await readJson(request);
-  const items = Array.isArray(raw.items) ? raw.items : [];
-  if (!items.length) return json({ error: 'El carrito está vacío.' }, 400);
+  const requestedItems = Array.isArray(raw.items) ? raw.items : [];
+  if (!requestedItems.length) return json({ error: 'El carrito está vacío.' }, 400);
+  if (requestedItems.length > 50) return json({ error: 'El pedido supera el máximo de 50 líneas.' }, 400);
+  const productIds = [...new Set(requestedItems.map((item) => clean(item?.id, 120)).filter(Boolean))];
+  if (!productIds.length) return json({ error: 'El carrito no contiene productos válidos.' }, 400);
+  const placeholders = productIds.map(() => '?').join(', ');
   const [rows, catalogRow] = await Promise.all([
-    env.DB.prepare('SELECT data FROM products').all(),
+    env.DB.prepare(`SELECT data FROM products WHERE id IN (${placeholders})`).bind(...productIds).all(),
     env.DB.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first(),
   ]);
   let catalogMeta = {};
@@ -1595,21 +1599,39 @@ async function checkout(request, env) {
   const checkoutProducts = applyCatalogDiscounts((rows.results || []).map((row) => normalizeAvailability(JSON.parse(row.data))), rules);
   const byId = new Map(checkoutProducts.map((product) => [product.id, product]));
   const lines = [];
-  for (const item of items.slice(0, 50)) {
-    const product = byId.get(String(item.id || ''));
-    const qty = Math.max(1, Math.min(99, Math.floor(Number(item.qty) || 1)));
-    if (!product) return json({ error: `Producto no disponible: ${item.id}` }, 400);
-    const variant = (product.variants || []).find((candidate) => candidate.sku === item.sku) || (product.variants || [])[0];
-    if (!variant || !variant.available) return json({ error: `${product.name} no está disponible.` }, 400);
-    lines.push({ product, variant, qty, unitPrice: variant.price || product.price });
+  for (const item of requestedItems) {
+    const id = clean(item?.id, 120);
+    const product = byId.get(id);
+    const qtyValue = Number(item?.qty);
+    const qty = Math.max(1, Math.min(99, Math.floor(Number.isFinite(qtyValue) ? qtyValue : 1)));
+    if (!product) return json({ error: 'Uno de los productos ya no está disponible.' }, 400);
+    const variants = Array.isArray(product.variants) ? product.variants : [];
+    const requestedSku = String(item?.sku || '').trim();
+    let variant;
+    if (variants.length) {
+      variant = requestedSku
+        ? variants.find((candidate) => String(candidate.sku || '') === requestedSku)
+        : (variants.length === 1 ? variants[0] : null);
+    } else {
+      variant = { sku: product.sku || '', label: '', price: product.price, available: product.active !== false };
+    }
+    if (!variant) return json({ error: `La opción seleccionada de ${product.name} ya no está disponible. Actualiza el carrito.` }, 400);
+    if (!variant.available || product.active === false) return json({ error: `${product.name} no está disponible.` }, 400);
+    const variantPrice = Number(variant.price);
+    const unitPrice = Number.isFinite(variantPrice) && variantPrice > 0 ? variantPrice : Number(product.price);
+    if (!Number.isFinite(unitPrice) || unitPrice <= 0) return json({ error: `El precio de ${product.name} no es válido. Contacta a la tienda.` }, 409);
+    lines.push({ product, variant, qty, unitPrice });
   }
   const customer = { name: clean(raw.customer?.name, 120) || 'Cliente', email: clean(raw.customer?.email, 160), phone: clean(raw.customer?.phone, 40), city: clean(raw.customer?.city, 120), address: clean(raw.customer?.address, 200), notes: clean(raw.customer?.notes, 400) };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customer.email)) return json({ error: 'Correo electrónico inválido.' }, 400);
   const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
-  const freeShipping = Number(env.FREE_SHIPPING_FROM ?? 300000);
-  const shipping = freeShipping > 0 && subtotal >= freeShipping ? 0 : Number(env.SHIPPING_FLAT ?? 25000);
+  const freeShippingRaw = Number(env.FREE_SHIPPING_FROM ?? 300000);
+  const freeShipping = Number.isFinite(freeShippingRaw) && freeShippingRaw > 0 ? freeShippingRaw : 300000;
+  const shippingRaw = Number(env.SHIPPING_FLAT ?? 25000);
+  const shippingFlat = Number.isFinite(shippingRaw) && shippingRaw >= 0 ? shippingRaw : 25000;
+  const shipping = subtotal >= freeShipping ? 0 : shippingFlat;
   const order = {
-    id: `ALX-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`,
+    id: `ALX-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 12).toUpperCase()}`,
     createdAt: new Date().toISOString(), status: 'pendiente', customer,
     lines: lines.map(({ product, variant, qty, unitPrice }) => ({ id: product.id, name: product.name, variant: variant.label, sku: variant.sku, qty, unitPrice, total: unitPrice * qty, image: product.image })),
     subtotal, shipping, total: subtotal + shipping, currency: 'COP',
@@ -1634,7 +1656,6 @@ async function checkout(request, env) {
     : { 'Set-Cookie': [cookie('alx_guest_orders', guestToken, request, 60 * 60 * 24 * 365, true)] };
   return json({ manualPayment: true, orderId: order.id, proofToken, total: order.total }, 200, headers);
 }
-
 async function ensureOrderOwnersSchema(db) {
   if (!orderOwnersSchemaPromise) {
     orderOwnersSchemaPromise = (async () => {
@@ -1919,21 +1940,35 @@ async function lookupOrder(request, env) {
   const id = clean(body.id, 120);
   const email = clean(body.email, 160).toLowerCase();
   if (!id || !email) return json({ error: 'Escribe el número del pedido y el correo de compra.' }, 400);
-  const row = await env.DB.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
-  if (!row) return json({ error: 'No encontramos un pedido con esos datos. Revisa el número y el correo.' }, 404);
+  const ownerKeys = [];
+  const guestToken = getCookie(request, 'alx_guest_orders') || '';
+  if (/^[A-Za-z0-9_-]{40,60}$/.test(guestToken)) ownerKeys.push(await hashOrderOwnerKey('guest:' + guestToken));
+  const user = await verifyUserSession(request, env).catch(() => null);
+  if (user?.sub) ownerKeys.push(await hashOrderOwnerKey('account:' + user.sub));
+  if (!ownerKeys.length) return json({ error: 'No encontramos un pedido asociado a este navegador o cuenta.' }, 404);
+  await ensureOrderOwnersSchema(env.DB);
+  const placeholders = ownerKeys.map(() => '?').join(', ');
+  const row = await env.DB.prepare(
+    `SELECT o.data FROM order_owners m JOIN orders o ON o.id = m.order_id WHERE m.order_id = ? AND m.owner_key IN (${placeholders}) LIMIT 1`,
+  ).bind(id, ...ownerKeys).first();
+  if (!row) return json({ error: 'No encontramos un pedido asociado a este navegador o cuenta.' }, 404);
   const order = JSON.parse(row.data);
-  if (String(order.customer?.email || '').trim().toLowerCase() !== email) {
-    return json({ error: 'No encontramos un pedido con esos datos. Revisa el número y el correo.' }, 404);
-  }
+  if (String(order.customer?.email || '').trim().toLowerCase() !== email) return json({ error: 'No encontramos un pedido asociado a este navegador o cuenta.' }, 404);
   return json(publicOrder(order));
 }
 
-async function getOrder(url, env) {
-  const id = url.searchParams.get('id');
-  if (!id) return json({ error: 'Falta el ID del pedido.' }, 400);
+async function getOrder(request, url, env) {
+  if (!env.DB) return json({ error: 'No está disponible la consulta de pedidos.' }, 503);
+  const id = clean(url.searchParams.get('id'), 120);
+  const proofToken = request.headers.get('X-Order-Proof') || '';
+  if (!id || !proofToken || proofToken.length > 200) return json({ error: 'Pedido no encontrado.' }, 404);
   const row = await env.DB.prepare('SELECT data FROM orders WHERE id = ?').bind(id).first();
   if (!row) return json({ error: 'Pedido no encontrado.' }, 404);
-  return json(publicOrder(JSON.parse(row.data)));
+  const order = JSON.parse(row.data);
+  if (!order.proofTokenHash || !constantTimeEqual(await hashPaymentProofToken(proofToken), order.proofTokenHash)) {
+    return json({ error: 'Pedido no encontrado.' }, 404);
+  }
+  return json(publicOrder(order));
 }
 
 async function googleLogin(request, env) {
