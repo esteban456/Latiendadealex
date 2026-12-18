@@ -158,7 +158,7 @@ async function catalogResponse(db, url, env) {
   const total = filtered.length;
   const publicCatalog = { ...catalog };
   delete publicCatalog.discountRules;
-  return json({ ...publicCatalog, products: filtered.slice(offset, offset + limit).map((product) => withImageKit(product, env)), pagination: { total, offset, limit, hasMore: offset + limit < total } });
+  return json({ ...publicCatalog, products: filtered.slice(offset, offset + limit).map((product) => publicCatalogProduct(product, env)), pagination: { total, offset, limit, hasMore: offset + limit < total } });
 }
 
 async function refreshCatalogMeta(db) {
@@ -1565,6 +1565,38 @@ function normalizeAvailability(product) {
     ? product.variants.map((variant) => ({ ...variant, available: active }))
     : [{ sku: product.sku || '', label: 'Precio único', price: Number(product.price) || 0, available: active }];
   return normalized;
+}
+
+function publicCatalogProduct(source, env) {
+  const product = withImageKit(source, env);
+  const variants = (Array.isArray(product.variants) ? product.variants : []).map((variant) => ({
+    sku: String(variant.sku || ''),
+    label: String(variant.label || ''),
+    price: Number(variant.price) || 0,
+    available: variant.available !== false,
+  }));
+  return {
+    id: product.id, slug: product.slug, name: product.name, sku: product.sku || '',
+    brand: product.brand || '', description: product.description || '',
+    price: Number(product.price) || 0, compareAt: Number(product.compareAt) || 0,
+    maxPrice: Number(product.maxPrice) || Number(product.price) || 0,
+    image: product.image || '', images: Array.isArray(product.images) ? product.images : [],
+    imageBackground: product.imageBackground || '',
+    categories: Array.isArray(product.categories) ? product.categories : [],
+    variations: Array.isArray(product.variations) ? product.variations : [],
+    variationPrice: Number(product.variationPrice) || null,
+    variants, active: product.active !== false, available: Boolean(product.available),
+    createdAt: product.createdAt || '', sales: Number(product.sales) || 0,
+    specs: product.specs && typeof product.specs === 'object' ? product.specs : {},
+    tags: Array.isArray(product.tags) ? product.tags : [],
+    discount: product.discount ? {
+      name: String(product.discount.name || ''),
+      percent: Number(product.discount.percent) || 0,
+      amount: Number(product.discount.amount) || 0,
+      originalPrice: Number(product.discount.originalPrice) || 0,
+      price: Number(product.discount.price) || 0,
+    } : null,
+  };
 }
 
 function withImageKit(product, env) {
