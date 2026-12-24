@@ -35,7 +35,7 @@
 
   function normalizeCode(value) {
     return String(value || '')
-      .replace(/\.(png|jpe?g|webp|gif|avif)$/i, '')
+      .replace(/\.(png|apng|jpe?g|jpe|jfif|pjpeg|pjpg|webp|gif|avif|bmp|dib|tif|tiff|heic|heif|svg|svgz|jxl|ico|jp2|j2k|jpf|psd|tga)$/i, '')
       .toLowerCase()
       .replace(/[_\s]+/g, '-')
       .replace(/-+/g, '-')
@@ -224,9 +224,9 @@
       let images = await window.AlxZip.extractImages(file);
       const extractionStats = images.stats || {};
       if (!images.length) {
-        if (extractionStats.skippedTotalLimit) throw new Error('El ZIP supera los 2 GiB descomprimidos y no quedó ninguna imagen dentro del límite. Divídelo en varios ZIP más pequeños.');
+        if (extractionStats.skippedTotalLimit) throw new Error('El ZIP supera los 4 GiB descomprimidos y no quedó ninguna imagen dentro del límite. Divídelo en varios ZIP más pequeños.');
         if (extractionStats.skippedPerImageLimit) throw new Error('Las imágenes del ZIP superan el máximo de 15 MB por foto. Redúcelas o conviértelas a WebP e inténtalo de nuevo.');
-        throw new Error('El ZIP no contiene imágenes compatibles (JPG, PNG, WebP, GIF o AVIF).');
+        throw new Error('El ZIP no contiene formatos de imagen reconocidos. Se aceptan JPG/JPEG, PNG, WebP, GIF, AVIF, BMP, TIFF, HEIC/HEIF, SVG, JXL, ICO y TGA.');
       }
       setNotice('Buscando coincidencias con los códigos de los productos…');
       const data = await request('/api/admin/products/codes');
@@ -247,6 +247,7 @@
           uploadedUrl: '',
           importKey: image.crc32 != null ? Number(image.crc32).toString(16).padStart(8, '0') + '-' + image.size : '',
           existingUrl: '',
+          originalUpload: false,
         };
         if (!matches.length) {
           row.status = 'unmatched';
@@ -302,7 +303,7 @@
       } else if (extractionStats.skippedPerImageLimit || extractionStats.skippedUnsupported) {
         const details = [
           extractionStats.skippedPerImageLimit ? `${extractionStats.skippedPerImageLimit} fotos superan 15 MB` : '',
-          extractionStats.skippedUnsupported ? `${extractionStats.skippedUnsupported} archivos no son JPG, PNG, WebP, GIF o AVIF` : '',
+          extractionStats.skippedUnsupported ? `${extractionStats.skippedUnsupported} archivos no usan un formato de imagen compatible` : '',
         ].filter(Boolean).join('; ');
         setNotice(`Se detectaron ${images.length} imágenes utilizables. Se omitieron archivos: ${details}. ${partesResumen}.`, 'error');
       } else if (!listas && omitidas === rows.length) {
@@ -339,15 +340,23 @@
 
   async function composeImage(file) {
     if (file.size > 15 * 1024 * 1024) throw new Error('La imagen supera 15 MB.');
-    const [bitmap, overlay] = await Promise.all([
-      createImageBitmap(file, { resizeWidth: 1400, resizeQuality: 'high' }),
-      loadProductOverlay(),
-    ]);
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file, { resizeWidth: 1400, resizeQuality: 'high' });
+    } catch (error) {
+      const extension = String(file.name || '').split('.').pop().toLowerCase();
+      const passThrough = new Set(['bmp', 'dib', 'tif', 'tiff', 'heic', 'svg', 'heif', 'svgz', 'jxl', 'ico', 'jp2', 'j2k', 'jpf', 'psd', 'tga']);
+      if (!passThrough.has(extension)) throw new Error('No se pudo abrir esta imagen. El archivo puede estar dañado o usar un formato no compatible.');
+      const decodeError = new Error('El navegador no puede convertir este formato. Se subirá el archivo original sin plantilla.');
+      decodeError.uploadOriginal = true;
+      throw decodeError;
+    }
+    const overlay = await loadProductOverlay();
     const canvas = document.createElement('canvas');
     canvas.width = overlay.width;
     canvas.height = overlay.height;
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('No se pudo preparar la imagen en este navegador.');
+    if (!context) { bitmap.close(); throw new Error('No se pudo preparar la imagen en este navegador.'); }
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     const maxWidth = canvas.width * 0.94;
@@ -365,10 +374,17 @@
     return dataUrl;
   }
 
-  async function uploadDirectToImageKit(dataUrl, auth) {
-    const image = await fetch(dataUrl).then((response) => response.blob());
-    if (!image.size) throw new Error('La imagen preparada quedó vacía.');
-    const fileName = 'producto-' + crypto.randomUUID() + '.webp';
+  async function uploadDirectToImageKit(imageSource, auth, originalName = '') {
+    const isPrepared = typeof imageSource === 'string';
+    const image = isPrepared
+      ? await fetch(imageSource).then((response) => response.blob())
+      : imageSource;
+    if (!image?.size) throw new Error('La imagen preparada quedó vacía.');
+    const extension = isPrepared
+      ? 'webp'
+      : (String(originalName || image.name || '').match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() || 'img');
+    const safeExtension = /^[a-z0-9]{1,8}$/.test(extension) ? extension : 'img';
+    const fileName = 'producto-' + crypto.randomUUID() + '.' + safeExtension;
     const form = new FormData();
     form.set('file', image, fileName);
     form.set('fileName', fileName);
@@ -386,15 +402,13 @@
         body: form,
         signal: controller.signal,
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.url) {
-        throw new Error(result.message || ('ImageKit respondió HTTP ' + response.status + '.'));
-      }
-      return { image: result.url };
-    } catch (error) {
-      if (error.name === 'AbortError') throw new Error('La subida directa a ImageKit tardó más de 2 minutos.');
-      if (error instanceof TypeError) throw new Error('No se pudo conectar con ImageKit desde el navegador.');
-      throw error;
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || 'ImageKit no aceptó la imagen.');
+      const originalUrl = data.url || '';
+      const imageUrl = originalUrl && !isPrepared
+        ? originalUrl + (originalUrl.includes('?') ? '&' : '?') + 'tr=f-webp'
+        : originalUrl;
+      return { image: imageUrl, fileId: data.fileId || '' };
     } finally {
       clearTimeout(timer);
     }
@@ -443,13 +457,22 @@
         renderRow(row);
         try {
           const sourceFile = typeof row.file.read === 'function' ? await row.file.read() : row.file;
-          const dataUrl = await composeImage(sourceFile);
-          if (row.url.startsWith('blob:')) URL.revokeObjectURL(row.url);
-          row.url = dataUrl;
+          let uploadSource;
+          try {
+            uploadSource = await composeImage(sourceFile);
+            if (row.url.startsWith('blob:')) URL.revokeObjectURL(row.url);
+            row.url = uploadSource;
+            row.message = 'Imagen preparada con la plantilla; enviando a ImageKit…';
+          } catch (error) {
+            if (!error.uploadOriginal) throw error;
+            uploadSource = sourceFile;
+            row.originalUpload = true;
+            row.url = PREVIEW_PLACEHOLDER;
+            row.message = 'Formato conservado; se subirá el original sin plantilla.';
+          }
           row.status = 'uploading';
-          row.message = 'Archivo válido; enviando a ImageKit…';
           renderRow(row);
-          const uploaded = await uploadDirectToImageKit(dataUrl, uploadAuth[authIndex++]);
+          const uploaded = await uploadDirectToImageKit(uploadSource, uploadAuth[authIndex++], sourceFile.name);
           row.uploadedUrl = uploaded.image;
           row.url = uploaded.image;
           row.status = 'uploaded';
@@ -496,24 +519,26 @@
         if (row.uploadedUrl && failedProductIds.has(row.product.id)) continue;
         if (row.uploadedUrl && savedIds.has(row.product.id)) {
           row.status = 'saved';
-          row.message = '';
+          row.message = row.originalUpload ? 'Subida en formato original. Este formato no se pudo convertir con la plantilla.' : '';
           assigned += 1;
         } else if (row.uploadedUrl) {
           row.status = 'ready';
           row.message = 'Subida a ImageKit, pero todavía no asignada al producto. Reintenta para guardarla.';
         }
       }
+      const originalUploads = rows.filter((row) => row.uploadedUrl && row.originalUpload && savedIds.has(row.product?.id)).length;
+      const originalSummary = originalUploads ? ` ${originalUploads} archivos se conservaron en su formato original y no llevan plantilla.` : '';
       const cleanup = saved.cleanup || {};
       const cleanupSummary = cleanup.deleted
         ? ` Se borraron ${cleanup.deleted} fotos anteriores de ImageKit.`
         : '';
       const nextStep = state.selectedPart < state.partStats.length ? ' Ahora selecciona la Parte ' + (state.selectedPart + 1) + ' del mismo ZIP.' : ' Ya terminaste todas las partes.';
       if (failed) {
-        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas. ${failed} no se pudieron subir; revisa la tabla.${cleanupSummary}${nextStep}`, 'error');
+        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas. ${failed} no se pudieron subir; revisa la tabla.${cleanupSummary}${originalSummary}${nextStep}`, 'error');
       } else if (cleanup.failed) {
-        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary} Algunas fotos antiguas no se pudieron borrar de ImageKit: ${cleanup.warning || 'inténtalo de nuevo más tarde.'}${nextStep}`, 'error');
+        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary}${originalSummary} Algunas fotos antiguas no se pudieron borrar de ImageKit: ${cleanup.warning || 'inténtalo de nuevo más tarde.'}${nextStep}`, 'error');
       } else {
-        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary}${nextStep}`, 'success');
+        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary}${originalSummary}${nextStep}`, 'success');
       }
     } catch (error) {
       for (const row of rows) {

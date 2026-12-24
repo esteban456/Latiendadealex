@@ -4,12 +4,15 @@
   'use strict';
 
   const IMAGE_TYPES = {
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    png: 'image/png',
-    webp: 'image/webp',
-    gif: 'image/gif',
-    avif: 'image/avif',
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', jfif: 'image/jpeg', pjpg: 'image/jpeg', pjpeg: 'image/jpeg',
+    png: 'image/png', apng: 'image/apng',
+    webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+    bmp: 'image/bmp', dib: 'image/bmp',
+    tif: 'image/tiff', tiff: 'image/tiff',
+    heic: 'image/heic', heif: 'image/heif',
+    svg: 'image/svg+xml', svgz: 'image/svg+xml', jxl: 'image/jxl', ico: 'image/x-icon',
+    jp2: 'image/jp2', j2k: 'image/j2k', jpf: 'image/jpx', psd: 'image/vnd.adobe.photoshop',
+    tga: 'image/x-tga',
   };
   const MAX_ZIP_BYTES = 4 * 1024 * 1024 * 1024;
   const MAX_ENTRIES = 10000;
