@@ -658,6 +658,8 @@
 
   $('#bulk-zip-open')?.addEventListener('click', () => {
     reset();
+    const applyTemplate = $('#bulk-zip-apply-template');
+    if (applyTemplate) applyTemplate.checked = false;
     modal.hidden = false;
     document.body.classList.add('modal-open');
   });

@@ -1261,7 +1261,7 @@ async function adminListImageImports(db) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   await ensureImageImportSchema(db);
   const [batchRows, productRows] = await Promise.all([
-    db.prepare('SELECT id, imported_at, zip_name, part_number, part_count, apply_template, product_count, image_count, items_json FROM image_imports ORDER BY imported_at DESC LIMIT 500').all(),
+    db.prepare('SELECT id, imported_at, zip_name, part_number, part_count, apply_template, product_count, image_count, items_json FROM image_imports ORDER BY imported_at DESC').all(),
     db.prepare("SELECT id, data FROM products WHERE json_extract(data, '$.imagesAddedAt') IS NOT NULL").all(),
   ]);
   const imports = (batchRows.results || []).map((row) => {
