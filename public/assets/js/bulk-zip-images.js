@@ -65,13 +65,14 @@
   }
 
   function updateButtons() {
-    const hasWork = state.rows.some((row) => ['matched', 'ready', 'uploaded', 'error'].includes(row.status));
+    const hasWork = state.rows.some((row) => ['matched', 'ready', 'uploaded', 'error', 'unmatched', 'ambiguous', 'full'].includes(row.status));
     const submit = $('#bulk-zip-submit');
     if (submit) {
       submit.disabled = state.busy || !hasWork;
-      submit.textContent = state.rows.some((row) => row.status === 'ready' || row.status === 'uploaded')
-        ? 'Asignar imágenes pendientes'
-        : 'Asignar imágenes';
+      const hasAssignable = state.rows.some((row) => ['matched', 'ready', 'uploaded', 'error'].includes(row.status));
+      submit.textContent = hasAssignable
+        ? (state.rows.some((row) => row.status === 'ready' || row.status === 'uploaded') ? 'Asignar imágenes pendientes' : 'Asignar imágenes')
+        : 'Registrar archivos pendientes';
     }
     $('#bulk-zip-file').disabled = state.busy;
     $('#bulk-zip-cancel').disabled = state.busy;
@@ -422,9 +423,9 @@
   async function submit() {
     if (state.busy) return;
     const rows = state.rows.filter((row) => ['matched', 'ready', 'uploaded', 'error'].includes(row.status));
-    if (!rows.length) {
+    if (!rows.length && !state.rows.some((row) => ['unmatched', 'ambiguous', 'full', 'error'].includes(row.status))) {
       const skipped = state.rows.filter((row) => row.status === 'skipped').length;
-      setNotice(skipped ? 'Estas ' + skipped + ' imágenes ya estaban cargadas; no se volvieron a procesar.' : 'No hay imágenes coincidentes para asignar.', skipped ? 'success' : 'error');
+      setNotice(skipped ? 'Estas ' + skipped + ' imágenes ya estaban cargadas; no se volvieron a procesar.' : 'No hay imágenes coincidentes ni archivos pendientes para registrar.', skipped ? 'success' : 'error');
       return;
     }
     const applyTemplate = Boolean($('#bulk-zip-apply-template')?.checked);
@@ -517,12 +518,21 @@
         }
         grouped.set(row.product.id, entry);
       }
-      if (!grouped.size) throw new Error(failed ? 'No se pudo subir ninguna imagen.' : 'No hay imágenes para asignar.');
-      setNotice('Asignando las imágenes a cada producto…');
+      const unassigned = state.rows.filter((row) => ['unmatched', 'ambiguous', 'full', 'error', 'ready'].includes(row.status)).map((row) => ({
+        code: row.code || row.product?.sku || '',
+        fileName: row.file?.name || '',
+        archivePath: row.archivePath || row.file?.name || '',
+        status: row.status,
+        message: row.message || statusLabel(row),
+        productName: row.product?.name || '',
+        productSku: row.product?.sku || '',
+      }));
+      if (!grouped.size && !unassigned.length) throw new Error(failed ? 'No se pudo subir ninguna imagen.' : 'No hay imágenes para asignar.');
+      setNotice(grouped.size ? 'Asignando las imágenes a cada producto y registrando los pendientes…' : 'Registrando los archivos que quedaron sin asignar…');
       const saved = await request('/api/admin/products/images', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf, items: [...grouped.values()], zipName: state.zipName, part: state.selectedPart, parts: state.partStats.length, applyTemplate }),
+        body: JSON.stringify({ csrf, items: [...grouped.values()], unassigned, zipName: state.zipName, part: state.selectedPart, parts: state.partStats.length, applyTemplate }),
       });
       const savedIds = new Set((saved.results || []).map((item) => item.id));
       let assigned = 0;
@@ -539,17 +549,18 @@
       }
       const originalUploads = rows.filter((row) => row.uploadedUrl && row.originalUpload && savedIds.has(row.product?.id)).length;
       const originalSummary = originalUploads ? ` ${originalUploads} archivos se conservaron en su formato original y no llevan plantilla.` : '';
+      const unassignedSummary = unassigned.length ? ` ${unassigned.length} archivos quedaron pendientes, con SKU sin coincidencia, repetido, error o más de 4 fotos. Consulta el Historial de imágenes por ZIP para ver sus nombres.` : '';
       const cleanup = saved.cleanup || {};
       const cleanupSummary = cleanup.deleted
         ? ` Se borraron ${cleanup.deleted} fotos anteriores de ImageKit.`
         : '';
       const nextStep = state.selectedPart < state.partStats.length ? ' Ahora selecciona la Parte ' + (state.selectedPart + 1) + ' del mismo ZIP.' : ' Ya terminaste todas las partes.';
       if (failed) {
-        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas. ${failed} no se pudieron subir; revisa la tabla.${cleanupSummary}${originalSummary}${nextStep}`, 'error');
+        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas. ${failed} no se pudieron subir; revisa la tabla.${cleanupSummary}${originalSummary}${unassignedSummary}${nextStep}`, 'error');
       } else if (cleanup.failed) {
-        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary}${originalSummary} Algunas fotos antiguas no se pudieron borrar de ImageKit: ${cleanup.warning || 'inténtalo de nuevo más tarde.'}${nextStep}`, 'error');
+        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary}${originalSummary}${unassignedSummary} Algunas fotos antiguas no se pudieron borrar de ImageKit: ${cleanup.warning || 'inténtalo de nuevo más tarde.'}${nextStep}`, 'error');
       } else {
-        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary}${originalSummary}${nextStep}`, 'success');
+        setNotice(`Parte ${state.selectedPart}: ${assigned} imágenes asignadas.${cleanupSummary}${originalSummary}${unassignedSummary}${nextStep}`, 'success');
       }
     } catch (error) {
       for (const row of rows) {
@@ -565,6 +576,99 @@
       render();
     }
   }
+
+  const missingReport = { all: [], filtered: [], page: 0, pageSize: 100 };
+
+  function renderMissingImages() {
+    const body = $('#missing-images-rows');
+    const count = $('#missing-images-count');
+    const pageLabel = $('#missing-images-page-label');
+    const prev = $('#missing-images-prev');
+    const next = $('#missing-images-next');
+    if (!body) return;
+    const total = missingReport.filtered.length;
+    const pageCount = Math.max(1, Math.ceil(total / missingReport.pageSize));
+    missingReport.page = Math.max(0, Math.min(missingReport.page, pageCount - 1));
+    const begin = missingReport.page * missingReport.pageSize;
+    const rows = missingReport.filtered.slice(begin, begin + missingReport.pageSize);
+    body.innerHTML = rows.length ? rows.map((product) => `<tr>
+      <td><code>${escapeHtml(product.sku || product.id || '—')}</code></td>
+      <td>${escapeHtml(product.name || 'Producto sin nombre')}</td>
+      <td>${escapeHtml(product.category || '—')}</td>
+      <td>${escapeHtml(product.subcategory || '—')}</td>
+    </tr>`).join('') : '<tr><td colspan="4">No hay productos pendientes con esa búsqueda.</td></tr>';
+    if (count) count.textContent = `${missingReport.all.length.toLocaleString('es-CO')} sin imagen · ${total.toLocaleString('es-CO')} en esta búsqueda`;
+    if (pageLabel) pageLabel.textContent = total ? `Mostrando ${begin + 1}–${Math.min(begin + rows.length, total)} de ${total.toLocaleString('es-CO')} pendientes` : '0 pendientes';
+    if (prev) prev.disabled = missingReport.page <= 0;
+    if (next) next.disabled = missingReport.page >= pageCount - 1;
+  }
+
+  async function openMissingImagesReport() {
+    const modal = $('#missing-images-modal');
+    const notice = $('#missing-images-notice');
+    const body = $('#missing-images-rows');
+    if (!modal || !body) return;
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    notice.hidden = true;
+    body.innerHTML = '<tr><td colspan="4">Cargando productos pendientes…</td></tr>';
+    $('#missing-images-count').textContent = 'Cargando…';
+    try {
+      const data = await request('/api/admin/products/missing-images');
+      missingReport.all = Array.isArray(data.products) ? data.products : [];
+      missingReport.filtered = [...missingReport.all];
+      missingReport.page = 0;
+      $('#missing-images-search').value = '';
+      $('#missing-images-export').disabled = false;
+      renderMissingImages();
+    } catch (error) {
+      body.innerHTML = '<tr><td colspan="4">No se pudo cargar el registro.</td></tr>';
+      notice.hidden = false;
+      notice.className = 'notice error';
+      notice.textContent = error.message || 'No se pudieron consultar los productos sin imagen.';
+    }
+  }
+
+  $('#missing-images-open')?.addEventListener('click', openMissingImagesReport);
+  const closeMissingImages = () => {
+    const modal = $('#missing-images-modal');
+    if (modal) modal.hidden = true;
+    document.body.classList.remove('modal-open');
+  };
+  $('#missing-images-close')?.addEventListener('click', closeMissingImages);
+  $('#missing-images-modal')?.addEventListener('click', (event) => {
+    if (event.target.id === 'missing-images-modal') closeMissingImages();
+  });
+  $('#missing-images-search')?.addEventListener('input', (event) => {
+    const query = String(event.target.value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    missingReport.filtered = query
+      ? missingReport.all.filter((product) => [product.sku, product.id, product.name, product.category, product.subcategory]
+        .some((value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(query)))
+      : [...missingReport.all];
+    missingReport.page = 0;
+    renderMissingImages();
+  });
+  $('#missing-images-prev')?.addEventListener('click', () => {
+    missingReport.page -= 1;
+    renderMissingImages();
+  });
+  $('#missing-images-next')?.addEventListener('click', () => {
+    missingReport.page += 1;
+    renderMissingImages();
+  });
+  $('#missing-images-export')?.addEventListener('click', () => {
+    const cell = (value) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const lines = [
+      ['SKU / código', 'Producto', 'Catálogo', 'Subcatálogo'].map(cell).join(','),
+      ...missingReport.all.map((product) => [product.sku || product.id || '', product.name || '', product.category || '', product.subcategory || ''].map(cell).join(',')),
+    ];
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'productos-sin-imagen-' + new Date().toISOString().slice(0, 10) + '.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
 
   async function loadImageImportHistory() {
     const modal = $('#image-import-history-modal');
@@ -591,17 +695,22 @@
         const recordedDate = record.importedAt && Number.isFinite(new Date(record.importedAt).getTime())
           ? new Date(record.importedAt).toLocaleString('es-CO')
           : 'Fecha no disponible';
-        const products = Array.isArray(record.items) ? record.items : [];
+        const items = Array.isArray(record.items) ? record.items : [];
+        const unassigned = items.filter((item) => item?.unassigned);
+        const products = items.filter((item) => !item?.unassigned);
         const details = products.map((product) => {
           const images = Array.isArray(product.images) ? product.images : [];
           const imageCount = images.length;
           return `<li><strong>${escapeHtml(product.name || product.id || 'Producto')}</strong><small>SKU: ${escapeHtml(product.sku || '—')} · ${imageCount} foto${imageCount === 1 ? '' : 's'}</small></li>`;
         }).join('');
+        const pendingDetails = unassigned.map((item) =>
+          `<li class="image-import-pending"><strong>${escapeHtml(item.fileName || item.archivePath || 'Archivo sin nombre')}</strong><small>Carpeta/SKU: ${escapeHtml(item.code || '—')} · Estado: ${escapeHtml(item.status || 'pendiente')}${item.productName ? ` · Producto: ${escapeHtml(item.productName)}` : ''}${item.message ? ` · ${escapeHtml(item.message)}` : ''}</small></li>`
+        ).join('');
         const key = record.legacy ? `data-legacy-date="${escapeHtml(record.legacyDate)}"` : `data-batch-id="${escapeHtml(record.id)}"`;
         return `<article class="image-import-record">
-          <div class="image-import-record-head"><div><strong>${escapeHtml(label)}</strong><small>${escapeHtml(recordedDate)}${part} · ${Number(record.productCount) || 0} productos · ${Number(record.imageCount) || 0} fotos · ${template}</small></div>
+          <div class="image-import-record-head"><div><strong>${escapeHtml(label)}</strong><small>${escapeHtml(recordedDate)}${part} · ${Number(record.productCount) || 0} productos · ${Number(record.imageCount) || 0} fotos · ${unassigned.length} pendientes · ${template}</small></div>
           <button class="button danger image-import-delete" type="button" ${key}>Quitar fotos de esta tanda</button></div>
-          <details><summary>Ver productos de esta tanda</summary><ul class="image-import-products">${details || '<li class="subtle">Sin detalles disponibles</li>'}</ul></details>
+          <details><summary>Ver productos de esta tanda</summary><ul class="image-import-products">${details || ''}${pendingDetails}${!details && !pendingDetails ? '<li class="subtle">Sin detalles disponibles</li>' : ''}</ul></details>
         </article>`;
       }).join('');
     } catch (error) {

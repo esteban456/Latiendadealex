@@ -567,6 +567,7 @@ async function adminApi(request, url, env) {
     }
   }
   if (request.method === 'GET' && url.pathname === '/api/admin/images/import-history') return adminListImageImports(env.DB);
+  if (request.method === 'GET' && url.pathname === '/api/admin/products/missing-images') return adminMissingImages(env.DB);
   if (request.method === 'DELETE' && url.pathname === '/api/admin/images/import-history') {
     try { return await adminDeleteImageImport(env, body); }
     catch (error) { console.error('adminDeleteImageImport error:', error); return json({ error: 'No se pudieron quitar las imágenes de la importación. ' + String(error?.message || error).slice(0, 180) }, 500); }
@@ -1257,6 +1258,20 @@ async function ensureImageImportSchema(db) {
   return imageImportSchemaPromise;
 }
 
+async function adminMissingImages(db) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const result = await db.prepare(`SELECT id,
+      COALESCE(json_extract(data, '$.sku'), '') AS sku,
+      COALESCE(json_extract(data, '$.name'), '') AS name,
+      COALESCE(json_extract(data, '$.category'), '') AS category,
+      COALESCE(json_extract(data, '$.subcategory'), '') AS subcategory
+    FROM products
+    WHERE COALESCE(json_extract(data, '$.image'), '') = ''
+      AND COALESCE(json_array_length(data, '$.images'), 0) = 0
+    ORDER BY category COLLATE NOCASE, subcategory COLLATE NOCASE, name COLLATE NOCASE`).all();
+  return json({ products: result.results || [] });
+}
+
 async function adminListImageImports(db) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   await ensureImageImportSchema(db);
@@ -1267,12 +1282,13 @@ async function adminListImageImports(db) {
   const imports = (batchRows.results || []).map((row) => {
     let items = [];
     try { items = JSON.parse(row.items_json || '[]'); } catch { items = []; }
+    const unassigned = items.filter((item) => item?.unassigned);
     return {
       id: row.id, importedAt: row.imported_at, zipName: row.zip_name,
       part: Number(row.part_number) || 1, parts: Number(row.part_count) || 1,
       applyTemplate: Boolean(row.apply_template),
       productCount: Number(row.product_count) || 0, imageCount: Number(row.image_count) || 0,
-      items,
+      unassignedCount: unassigned.length, items,
     };
   });
   const legacyByDate = new Map();
@@ -1393,7 +1409,17 @@ async function adminAddImages(env, body) {
   const db = env.DB;
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const items = (Array.isArray(body.items) ? body.items : []).slice(0, 500);
-  if (!items.length) return json({ error: 'No hay imágenes para asignar.' }, 400);
+  const unassignedItems = (Array.isArray(body.unassigned) ? body.unassigned : []).slice(0, 500).map((item) => ({
+    unassigned: true,
+    code: clean(item.code, 160),
+    fileName: clean(item.fileName, 240),
+    archivePath: clean(item.archivePath, 500),
+    status: clean(item.status, 40),
+    message: clean(item.message, 240),
+    productName: clean(item.productName, 200),
+    productSku: clean(item.productSku, 120),
+  }));
+  if (!items.length && !unassignedItems.length) return json({ error: 'No hay imágenes para asignar ni archivos pendientes para registrar.' }, 400);
   const safeImageUrl = (value) => {
     const url = clean(value, 2000);
     return /^(https?:\/\/|\/(?!\/))/i.test(url) ? url : '';
@@ -1448,19 +1474,20 @@ async function adminAddImages(env, body) {
     results.push({ id, images, fileIds });
     importItems.push({ id, name: clean(product.name, 200), sku: clean(product.sku, 120), images: images.map((url, index) => ({ url, importKey: product.imageImportKeys[index], fileId: fileIds[index] })) });
   }
-  if (!updates.length) return json({ error: 'No se encontraron productos para actualizar.', skipped }, 404);
+  if (!updates.length && !unassignedItems.length) return json({ error: 'No se encontraron productos para actualizar.', skipped }, 404);
   await ensureImageImportSchema(db);
   const zipName = clean(body.zipName || 'ZIP sin nombre', 240) || 'ZIP sin nombre';
   const partNumber = Math.max(1, Math.floor(Number(body.part) || 1));
   const partCount = Math.max(partNumber, Math.floor(Number(body.parts) || partNumber));
   const importRecord = db.prepare('INSERT INTO image_imports (id, imported_at, zip_name, part_number, part_count, apply_template, product_count, image_count, items_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(importId, importedAt, zipName, partNumber, partCount, body.applyTemplate ? 1 : 0, importItems.length, importItems.reduce((sum, item) => sum + item.images.length, 0), JSON.stringify(importItems));
+    .bind(importId, importedAt, zipName, partNumber, partCount, body.applyTemplate ? 1 : 0, importItems.length, importItems.reduce((sum, item) => sum + item.images.length, 0), JSON.stringify([...importItems, ...unassignedItems]));
   for (let index = 0; index < updates.length; index += 100) {
     const statements = updates.slice(index, index + 100).map((item) =>
       db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id));
     if (index + 100 >= updates.length) statements.push(importRecord);
     await db.batch(statements);
   }
+  if (!updates.length) await db.batch([importRecord]);
   // Solo se modifica una fila de metadatos; no se vuelve a leer todo el catálogo.
   await db.prepare("UPDATE catalog_meta SET data = json_set(data, '$.generatedAt', ?, '$.counts.withImage', COALESCE(json_extract(data, '$.counts.withImage'), 0) + ?) WHERE id = 'catalog'")
     .bind(new Date().toISOString(), newImageProducts).run();
@@ -1468,7 +1495,7 @@ async function adminAddImages(env, body) {
   // Se actualiza primero el catálogo. Solo entonces se borran archivos antiguos
   // que pertenezcan a la carpeta ImageKit configurada para esta tienda.
   const cleanup = await deleteReplacedImageKitFiles(env, [...obsoleteImageUrls]);
-  return json({ ok: true, updated: results.length, results, skipped, cleanup });
+  return json({ ok: true, updated: results.length, results, skipped, unassigned: unassignedItems.length, cleanup });
 }
 
 async function deleteReplacedImageKitFiles(env, imageUrls) {

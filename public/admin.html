@@ -108,7 +108,7 @@
       .background-samples .sample-sky { background:linear-gradient(135deg,#edf6fb,#d5e8f3); }
       .background-samples .sample-lilac { background:linear-gradient(135deg,#f6f1fa,#e8def2); }
 
-      .image-import-history-list{display:grid;gap:12px;max-height:62vh;overflow:auto;padding:2px}.image-import-record{padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff}.image-import-record-head{display:flex;align-items:center;justify-content:space-between;gap:14px}.image-import-record-head strong,.image-import-record-head small{display:block}.image-import-record-head small{margin-top:4px;color:var(--muted)}.image-import-record details{margin-top:10px}.image-import-record summary{cursor:pointer;color:var(--brand);font-weight:700}.image-import-products{display:grid;gap:8px;margin:10px 0 0;padding-left:22px}.image-import-products li small{display:block;color:var(--muted)}html[data-theme="dark"] body:has(.admin-layout) .image-import-record{background:#1a211d;border-color:#344039;color:#edf2ef}html[data-theme="dark"] body:has(.admin-layout) .image-import-record-head small,html[data-theme="dark"] body:has(.admin-layout) .image-import-products li small{color:#a5b0a9}@media(max-width:650px){.image-import-record-head{align-items:flex-start;flex-direction:column}.image-import-record-head .button{width:100%}}
+      .missing-images-toolbar{display:grid;grid-template-columns:minmax(180px,1fr) auto auto;gap:10px;align-items:end;margin:14px 0}.missing-images-toolbar label{grid-column:1/-1;font-weight:700}.missing-images-toolbar strong{white-space:nowrap;color:var(--muted);font-size:.9rem}.missing-images-toolbar input{min-width:0}.missing-images-toolbar .button{white-space:nowrap}.missing-images-toolbar+ .table-card{margin-top:10px}@media(max-width:650px){.missing-images-toolbar{grid-template-columns:1fr 1fr}.missing-images-toolbar label{grid-column:1/-1}.missing-images-toolbar input{grid-column:1/-1}.missing-images-toolbar strong{grid-column:1/-1}.missing-images-toolbar .button{grid-column:1/-1;width:100%}}.image-import-history-list{display:grid;gap:12px;max-height:62vh;overflow:auto;padding:2px}.image-import-record{padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff}.image-import-record-head{display:flex;align-items:center;justify-content:space-between;gap:14px}.image-import-record-head strong,.image-import-record-head small{display:block}.image-import-record-head small{margin-top:4px;color:var(--muted)}.image-import-record details{margin-top:10px}.image-import-record summary{cursor:pointer;color:var(--brand);font-weight:700}.image-import-products{display:grid;gap:8px;margin:10px 0 0;padding-left:22px}.image-import-products li small{display:block;color:var(--muted)}.image-import-pending{overflow-wrap:anywhere;padding:8px 10px;border:1px solid #f0c56b;border-radius:8px;background:#fff8e8}.image-import-pending small{line-height:1.45}html[data-theme="dark"] body:has(.admin-layout) .image-import-record{background:#1a211d;border-color:#344039;color:#edf2ef}html[data-theme="dark"] body:has(.admin-layout) .image-import-record-head small,html[data-theme="dark"] body:has(.admin-layout) .image-import-products li small{color:#a5b0a9}html[data-theme="dark"] body:has(.admin-layout) .image-import-pending{background:#332a1b;border-color:#735b29}@media(max-width:650px){.image-import-record-head{align-items:flex-start;flex-direction:column}.image-import-record-head .button{width:100%}}
   </style>
     <link rel="stylesheet" href="assets/css/design-refresh.css?v=20261017-darkfix" />
     <link rel="stylesheet" href="assets/css/storefront.css?v=20261102-phone-templates" />
@@ -427,7 +427,7 @@
       </section>
       <details class="admin-tools-disclosure"><summary>Más opciones para administrar productos</summary><section class="admin-tools" aria-label="Herramientas del catálogo">
         <button id="export-csv" class="button secondary" type="button">Exportar resultados CSV</button>
-        <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="recalculate-prices-open" class="button secondary" type="button">Actualizar precios con la plantilla</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-products-update-open" class="button secondary" type="button">Actualizar productos por SKU</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="image-import-history-open" class="button secondary" type="button">Historial de imágenes por ZIP</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
+        <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="recalculate-prices-open" class="button secondary" type="button">Actualizar precios con la plantilla</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-products-update-open" class="button secondary" type="button">Actualizar productos por SKU</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="image-import-history-open" class="button secondary" type="button">Historial de imágenes por ZIP</button><button id="missing-images-open" class="button secondary" type="button">Ver productos sin imagen</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
         <button id="reclassify-categories" class="button secondary" type="button">Reparar catálogos y subcatálogos</button>
         <button id="imagekit-settings-open" class="button secondary" type="button">Configurar ImageKit</button>
       </section></details>
@@ -510,6 +510,16 @@
         <p class="subtle">Cada parte importada se registra por nombre, fecha, número de productos y fotos. Los registros antiguos se agrupan por la fecha disponible y aparecen como ZIP anterior sin nombre.</p>
         <div id="image-import-history-notice" class="notice" role="status" aria-live="polite" hidden></div>
         <div id="image-import-history-list" class="image-import-history-list"><p class="subtle">Cargando historial…</p></div>
+      </section>
+    </div>
+
+    <div id="missing-images-modal" class="modal" hidden>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="missing-images-title">
+        <header class="modal-heading"><h2 id="missing-images-title">Productos pendientes de imagen</h2><button id="missing-images-close" class="close" type="button" aria-label="Cerrar">×</button></header>
+        <p class="subtle">Lista actual de productos que no tienen ninguna foto asignada. Puedes buscar por nombre, SKU, catálogo o subcatálogo y descargar el registro en CSV.</p>
+        <div id="missing-images-notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <div class="missing-images-toolbar"><label for="missing-images-search">Buscar pendientes</label><input id="missing-images-search" type="search" placeholder="Nombre, SKU o categoría"><strong id="missing-images-count">Cargando…</strong><button id="missing-images-export" class="button secondary" type="button" disabled>Descargar CSV</button></div>
+        <div class="table-card"><div class="table-scroll"><table><thead><tr><th>SKU / código</th><th>Producto</th><th>Catálogo</th><th>Subcatálogo</th></tr></thead><tbody id="missing-images-rows"></tbody></table></div><footer class="pagination"><span id="missing-images-page-label">0 pendientes</span><div><button id="missing-images-prev" class="small-button" type="button">Anterior</button><button id="missing-images-next" class="small-button" type="button">Siguiente</button></div></footer></div>
       </section>
     </div>
 
@@ -635,10 +645,10 @@
       </section>
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-    <script src="assets/js/zip-images.js?v=20261220-zip-history" defer></script>
+    <script src="assets/js/zip-images.js?v=20261227-image-missing-registry" defer></script>
     <script src="assets/js/admin.js?v=20261215-pricing-recalc" defer></script>
     <script src="assets/js/bulk-products.js?v=20261215-stay-panel" defer></script>
-    <script src="assets/js/bulk-zip-images.js?v=20261220-zip-history" defer></script>
+    <script src="assets/js/bulk-zip-images.js?v=20261227-image-missing-registry" defer></script>
 
       <script src="assets/js/motion.js?v=20261126-soft" defer></script>
   </body>
