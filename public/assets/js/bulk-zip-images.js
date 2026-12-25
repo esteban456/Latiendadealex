@@ -17,6 +17,7 @@
     partStats: [],
     selectedPart: 1,
     busy: false,
+    zipName: '',
   };
 
   function setNotice(message = '', type = 'success') {
@@ -77,6 +78,8 @@
     $('#bulk-zip-close').disabled = state.busy;
     const partSelect = $('#bulk-zip-part');
     if (partSelect) partSelect.disabled = state.busy || !state.allRows.length;
+    const applyTemplate = $('#bulk-zip-apply-template');
+    if (applyTemplate) applyTemplate.disabled = state.busy;
   }
 
   function formatPartSize(bytes) {
@@ -184,6 +187,7 @@
     state.allRows = [];
     state.partStats = [];
     state.selectedPart = 1;
+    state.zipName = '';
     state.busy = false;
     setNotice('');
     const fileInput = $('#bulk-zip-file');
@@ -221,6 +225,7 @@
     updateButtons();
     setNotice('Leyendo el ZIP…');
     try {
+      state.zipName = file.name || 'ZIP sin nombre';
       let images = await window.AlxZip.extractImages(file);
       const extractionStats = images.stats || {};
       if (!images.length) {
@@ -422,6 +427,7 @@
       setNotice(skipped ? 'Estas ' + skipped + ' imágenes ya estaban cargadas; no se volvieron a procesar.' : 'No hay imágenes coincidentes para asignar.', skipped ? 'success' : 'error');
       return;
     }
+    const applyTemplate = Boolean($('#bulk-zip-apply-template')?.checked);
     state.busy = true;
     updateButtons();
     setNotice('Preparando las imágenes…');
@@ -458,22 +464,26 @@
         try {
           const sourceFile = typeof row.file.read === 'function' ? await row.file.read() : row.file;
           let uploadSource;
-          try {
-            uploadSource = await composeImage(sourceFile);
+          if (applyTemplate) {
+            try {
+              uploadSource = await composeImage(sourceFile);
+            } catch (error) {
+              throw new Error('No se pudo aplicar la plantilla a ' + sourceFile.name + '. Desmarca la casilla para subirla sin plantilla, o convierte esa imagen a JPG/PNG/WebP.');
+            }
             if (row.url.startsWith('blob:')) URL.revokeObjectURL(row.url);
             row.url = uploadSource;
             row.message = 'Imagen preparada con la plantilla; enviando a ImageKit…';
-          } catch (error) {
-            if (!error.uploadOriginal) throw error;
+          } else {
             uploadSource = sourceFile;
             row.originalUpload = true;
             row.url = PREVIEW_PLACEHOLDER;
-            row.message = 'Formato conservado; se subirá el original sin plantilla.';
+            row.message = 'Se subirá el original sin plantilla; ImageKit lo mostrará en WebP.';
           }
           row.status = 'uploading';
           renderRow(row);
           const uploaded = await uploadDirectToImageKit(uploadSource, uploadAuth[authIndex++], sourceFile.name);
           row.uploadedUrl = uploaded.image;
+          row.fileId = uploaded.fileId || '';
           row.url = uploaded.image;
           row.status = 'uploaded';
           // La lista se reconstruye en el orden del ZIP al terminar las subidas.
@@ -499,10 +509,11 @@
         if (!uploadedProductIds.has(row.product?.id)) continue;
         const imageUrl = row.uploadedUrl || (row.status === 'skipped' ? row.existingUrl : '');
         if (!imageUrl) continue;
-        const entry = grouped.get(row.product.id) || { id: row.product.id, images: [], importKeys: [] };
+        const entry = grouped.get(row.product.id) || { id: row.product.id, images: [], importKeys: [], fileIds: [] };
         if (!entry.images.includes(imageUrl)) {
           entry.images.push(imageUrl);
           entry.importKeys.push(row.importKey || '');
+          entry.fileIds.push(row.fileId || '');
         }
         grouped.set(row.product.id, entry);
       }
@@ -511,7 +522,7 @@
       const saved = await request('/api/admin/products/images', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf, items: [...grouped.values()] }),
+        body: JSON.stringify({ csrf, items: [...grouped.values()], zipName: state.zipName, part: state.selectedPart, parts: state.partStats.length, applyTemplate }),
       });
       const savedIds = new Set((saved.results || []).map((item) => item.id));
       let assigned = 0;
@@ -554,6 +565,96 @@
       render();
     }
   }
+
+  async function loadImageImportHistory() {
+    const modal = $('#image-import-history-modal');
+    const list = $('#image-import-history-list');
+    const notice = $('#image-import-history-notice');
+    if (!modal || !list) return;
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    list.innerHTML = '<p class="subtle">Cargando historial…</p>';
+    notice.hidden = true;
+    try {
+      const data = await request('/api/admin/images/import-history');
+      const batches = (data.imports || []).map((item) => ({ ...item, legacy: false }));
+      const legacy = (data.legacy || []).map((item) => ({ ...item, id: '', legacyDate: item.key, part: 1, parts: 1, applyTemplate: null, legacy: true }));
+      const records = [...batches, ...legacy].sort((a, b) => String(b.importedAt || '').localeCompare(String(a.importedAt || '')));
+      if (!records.length) {
+        list.innerHTML = '<p class="subtle">Todavía no hay importaciones registradas.</p>';
+        return;
+      }
+      list.innerHTML = records.map((record) => {
+        const label = record.legacy ? 'ZIP anterior sin nombre' : (record.zipName || 'ZIP sin nombre');
+        const part = record.legacy ? '' : ` · Parte ${Number(record.part) || 1} de ${Number(record.parts) || 1}`;
+        const template = record.legacy ? 'Plantilla sin registro' : (record.applyTemplate ? 'Con plantilla' : 'Sin plantilla');
+        const recordedDate = record.importedAt && Number.isFinite(new Date(record.importedAt).getTime())
+          ? new Date(record.importedAt).toLocaleString('es-CO')
+          : 'Fecha no disponible';
+        const products = Array.isArray(record.items) ? record.items : [];
+        const details = products.map((product) => {
+          const images = Array.isArray(product.images) ? product.images : [];
+          const imageCount = images.length;
+          return `<li><strong>${escapeHtml(product.name || product.id || 'Producto')}</strong><small>SKU: ${escapeHtml(product.sku || '—')} · ${imageCount} foto${imageCount === 1 ? '' : 's'}</small></li>`;
+        }).join('');
+        const key = record.legacy ? `data-legacy-date="${escapeHtml(record.legacyDate)}"` : `data-batch-id="${escapeHtml(record.id)}"`;
+        return `<article class="image-import-record">
+          <div class="image-import-record-head"><div><strong>${escapeHtml(label)}</strong><small>${escapeHtml(recordedDate)}${part} · ${Number(record.productCount) || 0} productos · ${Number(record.imageCount) || 0} fotos · ${template}</small></div>
+          <button class="button danger image-import-delete" type="button" ${key}>Quitar fotos de esta tanda</button></div>
+          <details><summary>Ver productos de esta tanda</summary><ul class="image-import-products">${details || '<li class="subtle">Sin detalles disponibles</li>'}</ul></details>
+        </article>`;
+      }).join('');
+    } catch (error) {
+      list.innerHTML = '';
+      notice.hidden = false;
+      notice.className = 'notice error';
+      notice.textContent = error.message || 'No se pudo cargar el historial.';
+    }
+  }
+
+  $('#image-import-history-open')?.addEventListener('click', loadImageImportHistory);
+  const historyClose = () => {
+    const modal = $('#image-import-history-modal');
+    if (modal) modal.hidden = true;
+    document.body.classList.remove('modal-open');
+  };
+  $('#image-import-history-close')?.addEventListener('click', historyClose);
+  $('#image-import-history-modal')?.addEventListener('click', (event) => {
+    if (event.target.id === 'image-import-history-modal') historyClose();
+  });
+  $('#image-import-history-list')?.addEventListener('click', async (event) => {
+    const button = event.target.closest('.image-import-delete');
+    if (!button || button.disabled) return;
+    const label = button.closest('.image-import-record')?.querySelector('.image-import-record-head strong')?.textContent || 'esta tanda';
+    if (!window.confirm(`¿Quitar de los productos las fotos que todavía pertenecen a ${label} y borrarlas de ImageKit?`)) return;
+    const legacyDate = button.dataset.legacyDate || '';
+    const batchId = button.dataset.batchId || '';
+    button.disabled = true;
+    try {
+      const session = await request('/api/admin/session');
+      if (!session.authenticated || !session.csrf) throw new Error('La sesión expiró. Inicia sesión de nuevo.');
+      const result = await request('/api/admin/images/import-history', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csrf: session.csrf, legacyDate, batchId }),
+      });
+      const box = $('#image-import-history-notice');
+      box.hidden = false;
+      box.className = 'notice';
+      box.textContent = `Se quitaron ${result.deletedImages || 0} fotos actuales. Las fotos que ya fueron reemplazadas por una tanda posterior se conservaron. ${result.cleanup?.failed ? 'Algunas fotos no se pudieron borrar de ImageKit.' : 'Se borraron de ImageKit cuando pertenecían a la carpeta de la tienda.'}`;
+      await loadImageImportHistory();
+      const refreshed = $('#image-import-history-notice');
+      refreshed.hidden = false;
+      refreshed.className = 'notice';
+      refreshed.textContent = box.textContent;
+    } catch (error) {
+      button.disabled = false;
+      const box = $('#image-import-history-notice');
+      box.hidden = false;
+      box.className = 'notice error';
+      box.textContent = error.message || 'No se pudo eliminar esta tanda.';
+    }
+  });
 
   $('#bulk-zip-open')?.addEventListener('click', () => {
     reset();

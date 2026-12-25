@@ -6,6 +6,7 @@ const oidcKeysCache = new Map();
 const loginAttempts = new Map();
 let adminSchemaReady = false;
 let orderOwnersSchemaPromise;
+let imageImportSchemaPromise;
 let cachedSessionSecret;
 
 export async function onRequest(context) {
@@ -564,6 +565,11 @@ async function adminApi(request, url, env) {
       console.error('adminBulkSave error:', error);
       return json({ error: `Error al importar productos: ${String(error?.message || error).slice(0, 240)}` }, 500);
     }
+  }
+  if (request.method === 'GET' && url.pathname === '/api/admin/images/import-history') return adminListImageImports(env.DB);
+  if (request.method === 'DELETE' && url.pathname === '/api/admin/images/import-history') {
+    try { return await adminDeleteImageImport(env, body); }
+    catch (error) { console.error('adminDeleteImageImport error:', error); return json({ error: 'No se pudieron quitar las imágenes de la importación. ' + String(error?.message || error).slice(0, 180) }, 500); }
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/products/images') {
     try {
@@ -1230,6 +1236,159 @@ async function adminSave(db, body, refreshMeta = true) {
   return json({ ok: true, product });
 }
 
+async function ensureImageImportSchema(db) {
+  if (!db) return;
+  if (!imageImportSchemaPromise) {
+    imageImportSchemaPromise = db.prepare(`CREATE TABLE IF NOT EXISTS image_imports (
+      id TEXT PRIMARY KEY,
+      imported_at TEXT NOT NULL,
+      zip_name TEXT NOT NULL,
+      part_number INTEGER NOT NULL,
+      part_count INTEGER NOT NULL,
+      apply_template INTEGER NOT NULL DEFAULT 0,
+      product_count INTEGER NOT NULL,
+      image_count INTEGER NOT NULL,
+      items_json TEXT NOT NULL
+    )`).run().catch((error) => {
+      imageImportSchemaPromise = null;
+      throw error;
+    });
+  }
+  return imageImportSchemaPromise;
+}
+
+async function adminListImageImports(db) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  await ensureImageImportSchema(db);
+  const [batchRows, productRows] = await Promise.all([
+    db.prepare('SELECT id, imported_at, zip_name, part_number, part_count, apply_template, product_count, image_count, items_json FROM image_imports ORDER BY imported_at DESC LIMIT 500').all(),
+    db.prepare("SELECT id, data FROM products WHERE json_extract(data, '$.imagesAddedAt') IS NOT NULL").all(),
+  ]);
+  const imports = (batchRows.results || []).map((row) => {
+    let items = [];
+    try { items = JSON.parse(row.items_json || '[]'); } catch { items = []; }
+    return {
+      id: row.id, importedAt: row.imported_at, zipName: row.zip_name,
+      part: Number(row.part_number) || 1, parts: Number(row.part_count) || 1,
+      applyTemplate: Boolean(row.apply_template),
+      productCount: Number(row.product_count) || 0, imageCount: Number(row.image_count) || 0,
+      items,
+    };
+  });
+  const legacyByDate = new Map();
+  for (const row of productRows.results || []) {
+    let product;
+    try { product = JSON.parse(row.data); } catch { continue; }
+    const images = [...new Set([...(Array.isArray(product.images) ? product.images : []), product.image].filter(Boolean))];
+    if (!images.length || product.imageImportBatchId || !Array.isArray(product.imageImportKeys) || !product.imageImportKeys.some(Boolean)) continue;
+    const importedAt = String(product.imagesAddedAt || '');
+    if (!/^\d{4}-\d{2}-\d{2}/.test(importedAt)) continue;
+    const date = importedAt.slice(0, 10);
+    const legacy = legacyByDate.get(date) || { key: date, zipName: 'ZIP anterior sin nombre', importedAt, productCount: 0, imageCount: 0, items: [] };
+    legacy.productCount += 1;
+    legacy.imageCount += images.length;
+    legacy.items.push({ id: row.id, name: product.name || '', sku: product.sku || '', importedAt, images: images.map((url, index) => ({ url, importKey: product.imageImportKeys?.[index] || '' })) });
+    if (importedAt < legacy.importedAt) legacy.importedAt = importedAt;
+    legacyByDate.set(date, legacy);
+  }
+  const legacy = [...legacyByDate.values()].sort((a, b) => String(b.importedAt).localeCompare(String(a.importedAt)));
+  for (const group of legacy) group.items.sort((a, b) => String(b.importedAt).localeCompare(String(a.importedAt)));
+  return json({ imports, legacy });
+}
+
+async function adminDeleteImageImport(env, body) {
+  const db = env.DB;
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  await ensureImageImportSchema(db);
+  let group;
+  let isLegacy = false;
+  const legacyDate = clean(body.legacyDate, 10);
+  if (legacyDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(legacyDate)) return json({ error: 'La fecha de importación no es válida.' }, 400);
+    const rows = await db.prepare("SELECT id, data FROM products WHERE json_extract(data, '$.imagesAddedAt') LIKE ? AND json_extract(data, '$.imageImportBatchId') IS NULL").bind(legacyDate + '%').all();
+    const items = [];
+    for (const row of rows.results || []) {
+      try {
+        const product = JSON.parse(row.data);
+        const images = [...new Set([...(Array.isArray(product.images) ? product.images : []), product.image].filter(Boolean))];
+        if (!images.length || !Array.isArray(product.imageImportKeys) || !product.imageImportKeys.some(Boolean)) continue;
+        items.push({ id: row.id, images: images.map((url, index) => ({ url, importKey: product.imageImportKeys?.[index] || '' })) });
+      } catch { /* omitir fila dañada */ }
+    }
+    group = { items };
+    isLegacy = true;
+  } else {
+    const batchId = clean(body.batchId, 80);
+    if (!batchId) return json({ error: 'Falta seleccionar una importación.' }, 400);
+    const row = await db.prepare('SELECT items_json FROM image_imports WHERE id = ?').bind(batchId).first();
+    if (!row) return json({ error: 'No se encontró esa importación.' }, 404);
+    let items = [];
+    try { items = JSON.parse(row.items_json || '[]'); } catch { return json({ error: 'El registro de importación está dañado.' }, 500); }
+    group = { id: batchId, items };
+  }
+  const items = Array.isArray(group.items) ? group.items : [];
+  if (!items.length) {
+    if (!isLegacy) await db.prepare('DELETE FROM image_imports WHERE id = ?').bind(group.id).run();
+    return json({ ok: true, deletedImages: 0, updatedProducts: 0, cleanup: { deleted: 0, failed: 0 } });
+  }
+  const ids = [...new Set(items.map((item) => clean(item.id, 120)).filter(Boolean))];
+  const productRows = [];
+  for (let offset = 0; offset < ids.length; offset += 80) {
+    const chunk = ids.slice(offset, offset + 80);
+    const placeholders = chunk.map(() => '?').join(',');
+    const result = await db.prepare('SELECT id, data FROM products WHERE id IN (' + placeholders + ')').bind(...chunk).all();
+    productRows.push(...(result.results || []));
+  }
+  const products = new Map();
+  for (const row of productRows) {
+    try { products.set(row.id, { row, data: JSON.parse(row.data) }); }
+    catch { /* Una fila dañada no bloquea la limpieza de las demás fotos. */ }
+  }
+  const updates = [];
+  const obsolete = new Set();
+  let deletedImages = 0;
+  let productsWithoutImages = 0;
+  for (const item of items) {
+    const id = clean(item.id, 120);
+    const entry = products.get(id);
+    if (!entry) continue;
+    const product = entry.data;
+    const target = new Set((Array.isArray(item.images) ? item.images : []).map((image) => typeof image === 'string' ? image : image?.url).filter(Boolean));
+    if (!target.size) continue;
+    const current = [...new Set([...(Array.isArray(product.images) ? product.images : []), product.image].filter(Boolean))];
+    const remove = current.filter((url) => target.has(url));
+    if (!remove.length) continue; // A later import already replaced these photos.
+    remove.forEach((url) => obsolete.add(url));
+    const keepWithIndex = current.map((url, index) => ({ url, index })).filter(({ url }) => !target.has(url));
+    deletedImages += remove.length;
+    if (!keepWithIndex.length) productsWithoutImages += 1;
+    product.images = keepWithIndex.map((entry) => entry.url);
+    product.image = product.images[0] || '';
+    product.imageImportKeys = keepWithIndex.map(({ index }) => product.imageImportKeys?.[index] || '');
+    product.imageImportFileIds = keepWithIndex.map(({ index }) => product.imageImportFileIds?.[index] || '');
+    if (!product.images.length) {
+      delete product.imagesAddedAt;
+      delete product.imageImportBatchId;
+      delete product.imageImportFileIds;
+      delete product.imageImportKeys;
+    } else {
+      delete product.imageImportBatchId;
+    }
+    updates.push({ id, data: JSON.stringify(product) });
+  }
+  for (let offset = 0; offset < updates.length; offset += 100) {
+    await db.batch(updates.slice(offset, offset + 100).map((item) =>
+      db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));
+  }
+  if (!isLegacy) await db.prepare('DELETE FROM image_imports WHERE id = ?').bind(group.id).run();
+  if (productsWithoutImages) {
+    await db.prepare("UPDATE catalog_meta SET data = json_set(data, '$.generatedAt', ?, '$.counts.withImage', MAX(0, COALESCE(json_extract(data, '$.counts.withImage'), 0) - ?)) WHERE id = 'catalog'")
+      .bind(new Date().toISOString(), productsWithoutImages).run();
+  }
+  const cleanup = await deleteReplacedImageKitFiles(env, [...obsolete]);
+  return json({ ok: true, deletedImages, updatedProducts: updates.length, cleanup });
+}
+
 async function adminAddImages(env, body) {
   const db = env.DB;
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
@@ -1251,6 +1410,9 @@ async function adminAddImages(env, body) {
   const products = new Map(rows.map((row) => [row.id, JSON.parse(row.data)]));
   const updates = [];
   const results = [];
+  const importId = crypto.randomUUID();
+  const importedAt = new Date().toISOString();
+  const importItems = [];
   const obsoleteImageUrls = new Set();
   const skipped = [];
   let newImageProducts = 0;
@@ -1262,6 +1424,7 @@ async function adminAddImages(env, body) {
     const imageItems = (Array.isArray(item.images) ? item.images : []).map((url, index) => ({
       url: safeImageUrl(url),
       importKey: clean(Array.isArray(item.importKeys) ? item.importKeys[index] : '', 80),
+      fileId: clean(Array.isArray(item.fileIds) ? item.fileIds[index] : '', 100),
     })).filter((entry) => entry.url).slice(0, 4);
     const additions = [...new Set(imageItems.map((entry) => entry.url))];
     if (!additions.length) { skipped.push({ id, reason: 'Sin imágenes válidas' }); continue; }
@@ -1277,14 +1440,26 @@ async function adminAddImages(env, body) {
     product.images = images;
     product.image = images[0];
     product.imageImportKeys = images.map((url) => imageItems.find((entry) => entry.url === url)?.importKey || '');
-    product.imagesAddedAt = new Date().toISOString();
+    product.imageImportFileIds = images.map((url) => imageItems.find((entry) => entry.url === url)?.fileId || '');
+    product.imagesAddedAt = importedAt;
+    product.imageImportBatchId = importId;
+    const fileIds = images.map((url) => imageItems.find((entry) => entry.url === url)?.fileId || '');
     updates.push({ id, data: JSON.stringify(product) });
-    results.push({ id, images });
+    results.push({ id, images, fileIds });
+    importItems.push({ id, name: clean(product.name, 200), sku: clean(product.sku, 120), images: images.map((url, index) => ({ url, importKey: product.imageImportKeys[index], fileId: fileIds[index] })) });
   }
   if (!updates.length) return json({ error: 'No se encontraron productos para actualizar.', skipped }, 404);
+  await ensureImageImportSchema(db);
+  const zipName = clean(body.zipName || 'ZIP sin nombre', 240) || 'ZIP sin nombre';
+  const partNumber = Math.max(1, Math.floor(Number(body.part) || 1));
+  const partCount = Math.max(partNumber, Math.floor(Number(body.parts) || partNumber));
+  const importRecord = db.prepare('INSERT INTO image_imports (id, imported_at, zip_name, part_number, part_count, apply_template, product_count, image_count, items_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(importId, importedAt, zipName, partNumber, partCount, body.applyTemplate ? 1 : 0, importItems.length, importItems.reduce((sum, item) => sum + item.images.length, 0), JSON.stringify(importItems));
   for (let index = 0; index < updates.length; index += 100) {
-    await db.batch(updates.slice(index, index + 100).map((item) =>
-      db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));
+    const statements = updates.slice(index, index + 100).map((item) =>
+      db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id));
+    if (index + 100 >= updates.length) statements.push(importRecord);
+    await db.batch(statements);
   }
   // Solo se modifica una fila de metadatos; no se vuelve a leer todo el catálogo.
   await db.prepare("UPDATE catalog_meta SET data = json_set(data, '$.generatedAt', ?, '$.counts.withImage', COALESCE(json_extract(data, '$.counts.withImage'), 0) + ?) WHERE id = 'catalog'")

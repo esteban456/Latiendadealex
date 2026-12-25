@@ -108,7 +108,8 @@
       .background-samples .sample-sky { background:linear-gradient(135deg,#edf6fb,#d5e8f3); }
       .background-samples .sample-lilac { background:linear-gradient(135deg,#f6f1fa,#e8def2); }
 
-    </style>
+      .image-import-history-list{display:grid;gap:12px;max-height:62vh;overflow:auto;padding:2px}.image-import-record{padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff}.image-import-record-head{display:flex;align-items:center;justify-content:space-between;gap:14px}.image-import-record-head strong,.image-import-record-head small{display:block}.image-import-record-head small{margin-top:4px;color:var(--muted)}.image-import-record details{margin-top:10px}.image-import-record summary{cursor:pointer;color:var(--brand);font-weight:700}.image-import-products{display:grid;gap:8px;margin:10px 0 0;padding-left:22px}.image-import-products li small{display:block;color:var(--muted)}html[data-theme="dark"] body:has(.admin-layout) .image-import-record{background:#1a211d;border-color:#344039;color:#edf2ef}html[data-theme="dark"] body:has(.admin-layout) .image-import-record-head small,html[data-theme="dark"] body:has(.admin-layout) .image-import-products li small{color:#a5b0a9}@media(max-width:650px){.image-import-record-head{align-items:flex-start;flex-direction:column}.image-import-record-head .button{width:100%}}
+  </style>
     <link rel="stylesheet" href="assets/css/design-refresh.css?v=20261017-darkfix" />
     <link rel="stylesheet" href="assets/css/storefront.css?v=20261102-phone-templates" />
       <link rel="stylesheet" href="assets/css/motion-extra.css?v=20261126-soft" />
@@ -426,7 +427,7 @@
       </section>
       <details class="admin-tools-disclosure"><summary>Más opciones para administrar productos</summary><section class="admin-tools" aria-label="Herramientas del catálogo">
         <button id="export-csv" class="button secondary" type="button">Exportar resultados CSV</button>
-        <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="recalculate-prices-open" class="button secondary" type="button">Actualizar precios con la plantilla</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-products-update-open" class="button secondary" type="button">Actualizar productos por SKU</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
+        <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="recalculate-prices-open" class="button secondary" type="button">Actualizar precios con la plantilla</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-products-update-open" class="button secondary" type="button">Actualizar productos por SKU</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="image-import-history-open" class="button secondary" type="button">Historial de imágenes por ZIP</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
         <button id="reclassify-categories" class="button secondary" type="button">Reparar catálogos y subcatálogos</button>
         <button id="imagekit-settings-open" class="button secondary" type="button">Configurar ImageKit</button>
       </section></details>
@@ -488,7 +489,7 @@
     <div id="bulk-zip-modal" class="modal" hidden>
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="bulk-zip-title">
         <header class="modal-heading"><h2 id="bulk-zip-title">Importar imágenes por código</h2><button id="bulk-zip-close" class="close" type="button" aria-label="Cerrar">×</button></header>
-        <p class="subtle">Sube un ZIP organizado en carpetas nombradas con el código/SKU del producto (ejemplo: <code>CON12102026_001/foto1.png</code>). Cada imagen se asigna al producto usando el nombre de su carpeta; el nombre del archivo puede ser cualquiera. Puedes incluir varias fotos por carpeta; las fotos nuevas reemplazan las anteriores y se asignan hasta 4 por producto. Puedes importar ZIP de hasta 4 GiB comprimidos y 4 GiB descomprimidos (máximo 15 MB por foto). El importador crea partes de hasta 256 MB o 200 imágenes, según lo que ocurra primero, y ya no descarta las fotos que excedan las primeras 500. Se procesa una parte a la vez para cuidar el servidor de Cloudflare. Al asignarlas, las fotos nuevas reemplazan las anteriores del producto; las fotos antiguas propias de la tienda también se borran de ImageKit. Se admiten JPG/JPEG, PNG, WebP, GIF, AVIF, BMP, TIFF, HEIC/HEIF, SVG, JXL, ICO, TGA, PSD y JP2/J2K (máximo 15 MB por foto). Se intenta superponer la plantilla y convertir a WebP. Si el navegador no puede convertir un formato, se conserva el original y se sube a ImageKit sin plantilla.</p>
+        <p class="subtle">Sube un ZIP organizado en carpetas nombradas con el código/SKU del producto (ejemplo: <code>CON12102026_001/foto1.png</code>). Cada imagen se asigna al producto usando el nombre de su carpeta; el nombre del archivo puede ser cualquiera. Puedes incluir varias fotos por carpeta; las fotos nuevas reemplazan las anteriores y se asignan hasta 4 por producto. Puedes importar ZIP de hasta 4 GiB comprimidos y 4 GiB descomprimidos (máximo 15 MB por foto). El importador crea partes de hasta 256 MB o 200 imágenes, según lo que ocurra primero, y ya no descarta las fotos que excedan las primeras 500. Se procesa una parte a la vez para cuidar el servidor de Cloudflare. Al asignarlas, las fotos nuevas reemplazan las anteriores del producto; las fotos antiguas propias de la tienda también se borran de ImageKit. Se admiten JPG/JPEG, PNG, WebP, GIF, AVIF, BMP, TIFF, HEIC/HEIF, SVG, JXL, ICO, TGA, PSD y JP2/J2K (máximo 15 MB por foto). Puedes elegir si esta tanda lleva la plantilla de la tienda. Al activar la casilla, las imágenes se preparan y convierten a WebP con la plantilla. Al dejarla desactivada, se carga el original sin plantilla y ImageKit entrega una versión WebP.</p>
         <div id="bulk-zip-notice" class="notice" role="status" aria-live="polite" hidden></div>
         <label class="upload-label" for="bulk-zip-file">Elegir ZIP <input id="bulk-zip-file" type="file" accept=".zip,application/zip,application/x-zip-compressed" /></label>
         <div id="bulk-zip-part-wrap" class="field" hidden style="max-width:380px;margin-top:14px">
@@ -496,9 +497,19 @@
           <select id="bulk-zip-part" disabled></select>
           <small id="bulk-zip-part-help" class="subtle">Cada producto queda completo dentro de una sola parte.</small>
         </div>
+        <label class="check-row" style="display:flex;align-items:flex-start;gap:10px;margin:16px 0 4px"><input id="bulk-zip-apply-template" type="checkbox" style="width:auto;margin-top:3px"><span><strong>Aplicar plantilla de la tienda a esta tanda</strong><small class="subtle" style="display:block">Desactivada por defecto. Actívala solo si las fotos aún no tienen la plantilla.</small></span></label>
         <p id="bulk-zip-summary" class="subtle">Aún no has seleccionado un ZIP.</p>
         <div class="table-card" id="bulk-zip-preview-wrap" hidden><div class="table-scroll"><table><thead><tr><th>Imagen</th><th>Código</th><th>Producto</th><th>Estado</th></tr></thead><tbody id="bulk-zip-preview"></tbody></table></div></div>
         <div class="form-actions"><button id="bulk-zip-cancel" class="button secondary" type="button">Cancelar</button><button id="bulk-zip-submit" class="button" type="button" disabled>Asignar imágenes</button></div>
+      </section>
+    </div>
+
+    <div id="image-import-history-modal" class="modal" hidden>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="image-import-history-title">
+        <header class="modal-heading"><h2 id="image-import-history-title">Historial de imágenes por ZIP</h2><button id="image-import-history-close" class="close" type="button" aria-label="Cerrar">×</button></header>
+        <p class="subtle">Cada parte importada se registra por nombre, fecha, número de productos y fotos. Los registros antiguos se agrupan por la fecha disponible y aparecen como ZIP anterior sin nombre.</p>
+        <div id="image-import-history-notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <div id="image-import-history-list" class="image-import-history-list"><p class="subtle">Cargando historial…</p></div>
       </section>
     </div>
 
@@ -624,10 +635,10 @@
       </section>
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-    <script src="assets/js/zip-images.js?v=20261217-image-types" defer></script>
+    <script src="assets/js/zip-images.js?v=20261220-zip-history" defer></script>
     <script src="assets/js/admin.js?v=20261215-pricing-recalc" defer></script>
     <script src="assets/js/bulk-products.js?v=20261215-stay-panel" defer></script>
-    <script src="assets/js/bulk-zip-images.js?v=20261217-image-types" defer></script>
+    <script src="assets/js/bulk-zip-images.js?v=20261220-zip-history" defer></script>
 
       <script src="assets/js/motion.js?v=20261126-soft" defer></script>
   </body>
