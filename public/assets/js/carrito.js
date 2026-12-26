@@ -179,11 +179,12 @@ async function submit(event, form, config) {
   const whatsappUrl = 'https://wa.me/' + whatsappNumber + '?text=' + encodeURIComponent(message);
   payButton.disabled = true;
   payButton.textContent = 'Abriendo WhatsApp...';
-  const whatsappWindow = window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+  const whatsappWindow = window.open(whatsappUrl, '_blank');
   if (!whatsappWindow) {
     window.location.assign(whatsappUrl);
     return;
   }
+  whatsappWindow.opener = null;
   payButton.disabled = false;
   payButton.textContent = 'Abrir WhatsApp para enviar';
 }
