@@ -1,4 +1,4 @@
-﻿import { $, PLACEHOLDER, cart, escapeHtml, getThumbSrc, initChrome, loadConfig, money, toast } from './core.js?v=20261208-theme-orders';
+import { $, PLACEHOLDER, cart, escapeHtml, getThumbSrc, initChrome, loadConfig, money, toast } from './core.js?v=20261208-theme-orders';
 
 let FREE_SHIPPING_FROM = 300000;
 let SHIPPING_FLAT = 25000;
@@ -114,17 +114,11 @@ async function submit(event, form, config) {
   const errorNode = $('[data-checkout-error]');
   const payButton = $('[data-pay]');
   errorNode.hidden = true;
-
   const readField = (name) => String(form.elements.namedItem(name)?.value || '').trim();
   const customer = {
-    name: readField('name'),
-    phone: readField('phone'),
-    email: readField('email'),
-    city: readField('city'),
-    address: readField('address'),
-    notes: readField('notes'),
+    name: readField('name'), phone: readField('phone'), email: readField('email'),
+    city: readField('city'), address: readField('address'), notes: readField('notes'),
   };
-
   if (!customer.name || !customer.phone || !customer.email || !customer.city || !customer.address) {
     errorNode.textContent = 'Completa los campos obligatorios.';
     errorNode.hidden = false;
@@ -135,49 +129,64 @@ async function submit(event, form, config) {
     errorNode.hidden = false;
     return;
   }
-
-  payButton.disabled = true;
-  payButton.textContent = 'Creando pedido...';
-
-  try {
-    const response = await fetch('/api/checkout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        items: cart.all().map((i) => ({ id: i.id, sku: i.sku, qty: i.qty })),
-        customer,
-      }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'No se pudo generar el pago');
-
-    if (data.manualPayment && data.orderId && data.proofToken) {
-      try {
-        sessionStorage.setItem('alx.lastOrder', data.orderId);
-        localStorage.setItem('alx.orderProof.' + data.orderId, data.proofToken);
-      } catch {
-        location.href = `gracias.html?order=${encodeURIComponent(data.orderId)}#proof=${encodeURIComponent(data.proofToken)}`;
-        return;
-      }
-      cart.clear();
-      location.href = `gracias.html?order=${encodeURIComponent(data.orderId)}`;
-      return;
-    }
-    if (data.checkoutUrl) {
-      location.href = data.checkoutUrl;
-      return;
-    }
-    cart.clear();
-    sessionStorage.setItem('alx.lastOrder', data.orderId || '');
-    location.href = `gracias.html?demo=1&order=${encodeURIComponent(data.orderId || '')}`;
-  } catch (err) {
-    errorNode.textContent = err.message;
+  const items = cart.all();
+  if (!items.length) {
+    errorNode.textContent = 'Tu carrito está vacío.';
     errorNode.hidden = false;
-    payButton.disabled = false;
-    payButton.textContent = 'Crear pedido y enviar comprobante';
+    return;
   }
+  const whatsappNumber = String(config.store?.whatsapp || '').replace(/\D/g, '');
+  if (!whatsappNumber) {
+    errorNode.textContent = 'El número de WhatsApp de la tienda no está configurado.';
+    errorNode.hidden = false;
+    return;
+  }
+  const subtotal = cart.subtotal();
+  const shipping = subtotal >= FREE_SHIPPING_FROM ? 0 : SHIPPING_FLAT;
+  const total = subtotal + shipping;
+  const productLines = items.map((item, index) => {
+    const quantity = Math.max(1, Number(item.qty) || 1);
+    const variant = item.variant || item.variantName || item.option || '';
+    return [
+      (index + 1) + '. ' + (item.name || 'Producto'),
+      item.sku ? 'SKU: ' + item.sku : '',
+      variant ? 'Variante: ' + variant : '',
+      'Cantidad: ' + quantity,
+      'Precio unitario: ' + money(item.price),
+      'Subtotal: ' + money((Number(item.price) || 0) * quantity),
+    ].filter(Boolean).join('\n');
+  }).join('\n\n');
+  const message = [
+    'Hola, quiero confirmar esta compra de La Tienda de Alex.',
+    '',
+    'DATOS DEL CLIENTE',
+    'Nombre: ' + customer.name,
+    'WhatsApp / teléfono: ' + customer.phone,
+    'Correo: ' + customer.email,
+    'Ciudad / municipio: ' + customer.city,
+    'Dirección de entrega: ' + customer.address,
+    customer.notes ? 'Notas: ' + customer.notes : '',
+    '',
+    'PRODUCTOS',
+    productLines,
+    '',
+    'Subtotal: ' + money(subtotal),
+    'Envío: ' + (shipping === 0 ? 'Gratis' : money(shipping)),
+    'TOTAL: ' + money(total),
+    '',
+    'Pago por transferencia. Por favor envíenme los datos para pagar. Después del pago adjuntaré aquí la captura de confirmación.',
+  ].filter((line) => line !== '').join('\n');
+  const whatsappUrl = 'https://wa.me/' + whatsappNumber + '?text=' + encodeURIComponent(message);
+  payButton.disabled = true;
+  payButton.textContent = 'Abriendo WhatsApp...';
+  const whatsappWindow = window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+  if (!whatsappWindow) {
+    window.location.assign(whatsappUrl);
+    return;
+  }
+  payButton.disabled = false;
+  payButton.textContent = 'Abrir WhatsApp para enviar';
 }
-
 main().catch((err) => {
   console.error(err);
   toast('No se pudo inicializar el carrito', 'err');

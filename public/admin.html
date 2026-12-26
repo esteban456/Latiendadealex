@@ -343,7 +343,7 @@
   <body>
     <header class="topbar">
       <a class="brand" href="index.html"><img src="icon.png" alt="" /> LA TIENDA DE ALEX <span class="subtle">/ Admin</span></a>
-      <div class="top-actions"><button id="switch-admin-panel" class="button secondary" type="button" hidden>Cambiar panel</button><a class="button secondary" href="pedidos-admin.html">Panel de pedidos</a><button class="button secondary admin-theme-toggle" id="admin-theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false"><span aria-hidden="true">◐</span> Tema oscuro</button><a class="subtle" href="index.html">Ver tienda</a><button class="button secondary" id="logout-button" hidden>Cerrar sesión</button></div>
+      <div class="top-actions"><button id="switch-admin-panel" class="button secondary" type="button" hidden>Cambiar panel</button><button class="button secondary admin-theme-toggle" id="admin-theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false"><span aria-hidden="true">◐</span> Tema oscuro</button><a class="subtle" href="index.html">Ver tienda</a><button class="button secondary" id="logout-button" hidden>Cerrar sesión</button></div>
     </header>
 
     <main id="admin-login-view" class="login-shell">
@@ -378,10 +378,6 @@
             <span class="admin-choice-icon" aria-hidden="true">🛍️</span>
             <span class="admin-choice-copy"><strong>Personalizar la tienda</strong><small>Agregar y editar productos, cambiar imágenes de categorías o actualizar el banner.</small><b>Abrir gestión de tienda <span aria-hidden="true">→</span></b></span>
           </a>
-          <a class="admin-choice-card admin-choice-card--orders" href="pedidos-admin.html">
-            <span class="admin-choice-icon" aria-hidden="true">📦</span>
-            <span class="admin-choice-copy"><strong>Manejo de pedidos y asistencia</strong><small>Revisar comprobantes, atender solicitudes, actualizar entregas y registrar reembolsos.</small><b>Abrir panel de pedidos <span aria-hidden="true">→</span></b></span>
-          </a>
         </div>
       </section>
     </main>
@@ -393,7 +389,6 @@
           <a href="#admin-dashboard" class="active" aria-current="page"><span class="side-icon">01</span><span>Resumen</span></a>
           <a href="#product-section"><span class="side-icon">02</span><span>Productos</span></a>
           <a href="#discount-section"><span class="side-icon">03</span><span>Descuentos</span></a>
-          <a href="pedidos-admin.html"><span class="side-icon">04</span><span>Panel de pedidos</span></a>
 
         </nav>
         <div class="sidebar-foot"><span class="status-dot"></span> Panel de la tienda</div>
@@ -408,7 +403,7 @@
         <article class="admin-stat"><span>Productos activos</span><strong id="stat-available">0</strong></article>
         <article class="admin-stat"><span>Sin imagen</span><strong id="stat-no-image">0</strong></article>
       </section>
-      <div class="admin-workspaces"><a class="workspace-card" href="#product-section"><span class="workspace-icon">🛍️</span><span><strong>Catálogo y contenido</strong><small>Productos, categorías y portada de la tienda</small></span><b aria-hidden="true">→</b></a><a class="workspace-card workspace-card--orders" href="pedidos-admin.html"><span class="workspace-icon">📦</span><span><strong>Atender pedidos</strong><small>Comprobantes, entregas, cancelaciones y reembolsos</small></span><b aria-hidden="true">→</b></a></div>
+      <div class="admin-workspaces"><a class="workspace-card" href="#product-section"><span class="workspace-icon">🛍️</span><span><strong>Catálogo y contenido</strong><small>Productos, categorías y portada de la tienda</small></span><b aria-hidden="true">→</b></a></a></div>
       <div id="admin-notice-app" class="notice" role="status" hidden></div>
       <div id="product-section" class="product-section">
       <header class="section-title"><span class="section-kicker">CATALOGO</span><h2>Mis productos</h2><p>Busca un producto para editarlo o agrega uno nuevo.</p></header>
@@ -447,26 +442,7 @@
         <div id="discount-rules-empty" class="empty">Aún no tienes descuentos. Crea el primero cuando quieras lanzar una promoción.</div>
       </section>
       </div>
-      <section class="orders-section" aria-labelledby="orders-title" hidden>
-        <div class="heading orders-heading"><div><h1 id="orders-title">Pedidos y compras</h1><p>Revisa comprobantes, entregas, solicitudes de cancelación y reembolsos.</p></div><button id="refresh-orders" class="button secondary" type="button">Actualizar pedidos</button></div>
-        <div class="orders-delete-toolbar" aria-label="Acciones para borrar pedidos"><div><strong>¿Necesitas limpiar los pedidos?</strong><span>Elimina todos los pedidos y sus comprobantes asociados.</span></div><button id="delete-all-orders" class="button danger" type="button">Borrar todos los pedidos</button></div>
-        <div class="admin-stats order-stats" aria-label="Resumen de pedidos">
-          <article class="admin-stat"><span>Compras registradas</span><strong id="orders-total">0</strong></article>
-          <article class="admin-stat"><span>Pagadas</span><strong id="orders-paid">0</strong></article>
-          <article class="admin-stat"><span>Pendientes de pago</span><strong id="orders-pending">0</strong></article>
-        </div>
-        <div class="order-tools">
-          <input id="order-search" class="search" type="search" placeholder="Buscar pedido, cliente o correo" />
-          <select id="order-status-filter" aria-label="Filtrar pedidos por pago"><option value="">Todos los estados de pago</option><option value="pendiente">Pendientes</option><option value="pagado">Pagados</option><option value="fallido">Fallidos</option><option value="demo">Demostración</option></select>
-        </div>
-        <section class="table-card">
-          <div id="orders-empty" class="empty" hidden>Aún no hay compras registradas.</div>
-          <div class="table-scroll"><table id="orders-table">
-            <thead><tr><th>Pedido</th><th>Cliente y entrega</th><th>Productos</th><th>Total</th><th>Pago</th><th>Preparación</th><th>Contacto</th><th>Acciones</th></tr></thead>
-            <tbody id="order-rows"></tbody>
-          </table></div>
-          <footer class="pagination"><span id="orders-page-label">0 pedidos</span><div><button id="orders-prev" class="small-button">Anterior</button><button id="orders-next" class="small-button">Siguiente</button></div></footer>
-        </section>
+      
       </section>
 
 
