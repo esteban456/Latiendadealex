@@ -177,7 +177,6 @@ export function productCard(product) {
   const listPrice = Number(product.compareAt) > price ? Number(product.compareAt) : 0;
   const hasOffer = listPrice > 0;
   const isBestSeller = (product.sales || 0) > 50;
-  const hasFreeShipping = product.price >= 300000;
   const isNew = product.createdAt && (Date.now() - new Date(product.createdAt).getTime()) < 30 * 24 * 60 * 60 * 1000;
   const installments = Math.min(12, Math.max(3, Math.floor(product.price / 100000) * 3));
   const installmentPrice = Math.round(product.price / installments);
@@ -188,7 +187,6 @@ export function productCard(product) {
   if (off) badges += '<span class="tag tag-out">No disponible</span>';
   if (isBestSeller && !off) badges += '<span class="badge badge-best">Más vendido</span>';
   if (hasOffer && !off) badges += '<span class="badge badge-offer">Oferta</span>';
-  if (hasFreeShipping && !off) badges += '<span class="badge badge-shipping">Envío gratis</span>';
   if (isNew && !off) badges += '<span class="badge badge-new">Nuevo</span>';
 
   const imgSrc = escapeHtml(getThumbSrc(product.image));
@@ -214,9 +212,8 @@ export function productCard(product) {
             </div>
             ${creditPrice ? `<div class="card-credit">o a crédito ${money(creditPrice)}</div>` : ''}
             <div class="card-installments">
-              en ${installments} cuotas de ${money(installmentPrice)} ${hasFreeShipping ? '<span class="free">sin interés</span>' : ''}
+              en ${installments} cuotas de ${money(installmentPrice)}
             </div>
-            ${hasFreeShipping ? '<div class="card-shipping">🚚 Envío gratis</div>' : ''}
             <div class="card-delivery">📅 Recíbelo el ${deliveryDate}</div>
           </div>
           <div class="card-buy-actions">

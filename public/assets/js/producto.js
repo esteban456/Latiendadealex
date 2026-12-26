@@ -1,4 +1,4 @@
-import { $, escapeHtml, getImageSrc, getThumbSrc, initChrome, loadConfig, money, plainText, productCard, productImageBackground, addToCart, bindAddButtons, toast } from './core.js?v=20261208-theme-orders';
+import { $, escapeHtml, getImageSrc, getThumbSrc, initChrome, loadConfig, money, plainText, productCard, productImageBackground, addToCart, bindAddButtons, toast } from './core.js?v=20261227-shipping-quote';
 
 const PLACEHOLDER =
   'data:image/svg+xml;utf8,' +
@@ -255,13 +255,6 @@ async function main() {
   injectSchema(product);
 
   const config = await loadConfig();
-  const freeFrom = config.store?.freeShippingFrom ?? 0;
-  const freeEl = $('[data-free-shipping]');
-  if (freeEl) {
-    freeEl.textContent = freeFrom
-      ? `En compras desde ${money(freeFrom)}`
-      : 'Consultanos el costo de envio';
-  }
   const instEl = $('[data-installments]');
   if (instEl) instEl.textContent = config.paymentReady ? 'Con Mercado Pago' : 'Mercado Pago (modo demo)';
 }
@@ -358,7 +351,7 @@ function render(product) {
         </div>
 
         <div class="features" style="grid-template-columns:1fr 1fr; gap:.6rem">
-          <div class="feature" style="padding:.9rem"><div class="ico" style="width:34px;height:34px;font-size:1rem">🚚</div><b style="font-size:.9rem">Envio gratis</b><p style="font-size:.82rem" data-free-shipping></p></div>
+          <div class="feature" style="padding:.9rem"><div class="ico" style="width:34px;height:34px;font-size:1rem">🚚</div><b style="font-size:.9rem">Envío por confirmar</b><p style="font-size:.82rem">El valor depende del destino y se coordina por WhatsApp.</p></div>
           <div class="feature" style="padding:.9rem"><div class="ico" style="width:34px;height:34px;font-size:1rem">💳</div><b style="font-size:.9rem">Hasta 12 cuotas</b><p style="font-size:.82rem" data-installments></p></div>
         </div>
 

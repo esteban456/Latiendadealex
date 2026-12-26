@@ -12,7 +12,6 @@
 } from './core.js?v=20261213-category-image-fix';
 
 const PAGE_SIZE = 48;
-let FREE_SHIPPING_FROM = 300000;
 
 const state = {
   q: '',
@@ -21,7 +20,6 @@ const state = {
   maxPrice: Infinity,
   minPrice: 0,
   onlyAvailable: false,
-  freeShipping: false,
   onlyOffers: false,
   sort: 'relevancia',
   view: 'grid',
@@ -87,7 +85,6 @@ async function fetchCatalog() {
   if (state.minPrice > 0) params.set('minPrice', state.minPrice);
   if (state.maxPrice < Infinity) params.set('maxPrice', state.maxPrice);
   if (state.onlyAvailable) params.set('available', '1');
-  if (state.freeShipping) params.set('shipping', '1');
   if (state.onlyOffers) params.set('offers', '1');
   if (state.sort) params.set('sort', state.sort);
   params.set('offset', state.offset);
@@ -109,7 +106,6 @@ async function main() {
     syncFilterDisclosure(mobileLayout);
     mobileLayout.addEventListener?.('change', syncFilterDisclosure);
   }
-  FREE_SHIPPING_FROM = config.store?.freeShippingFrom ?? FREE_SHIPPING_FROM;
   const products = catalog.products || [];
   const categories = catalog.categories || [];
   const brands = [...new Set(products.map((p) => p.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -200,7 +196,6 @@ async function main() {
     if (state.maxPrice < maxCatalog) chips.push(['maxPrice', `Hasta ${money(state.maxPrice)}`]);
     if (state.minPrice > 0) chips.push(['minPrice', `Desde ${money(state.minPrice)}`]);
     if (state.onlyAvailable) chips.push(['onlyAvailable', 'Solo disponibles']);
-    if (state.freeShipping) chips.push(['freeShipping', 'Envío gratis']);
     if (state.onlyOffers) chips.push(['onlyOffers', 'Con descuento']);
 
     $('[data-chips]').innerHTML = chips
@@ -209,7 +204,7 @@ async function main() {
 
     $('[data-crumb]').textContent = state.category || (state.q ? `Buscar: ${state.q}` : 'Catálogo');
     document.title = `${state.category || 'Catálogo'} | La Tienda de Alex`;
-    const hasFilters = Boolean(state.q || state.category || state.brand || state.minPrice > 0 || state.maxPrice < maxCatalog || state.onlyAvailable || state.freeShipping || state.onlyOffers);
+    const hasFilters = Boolean(state.q || state.category || state.brand || state.minPrice > 0 || state.maxPrice < maxCatalog || state.onlyAvailable || state.onlyOffers);
     $$('[data-deals-section], [data-best-section]').forEach((section) => { section.hidden = hasFilters; });
   }
 
@@ -325,7 +320,6 @@ async function main() {
 
   // Options
   $('#f-available').addEventListener('change', (event) => update({ onlyAvailable: event.target.checked }));
-  $('#f-shipping').addEventListener('change', (event) => update({ freeShipping: event.target.checked }));
   $('#f-offers').addEventListener('change', (event) => update({ onlyOffers: event.target.checked }));
 
   // Sort
@@ -368,7 +362,6 @@ async function main() {
     state.maxPrice = Number(priceInput.max);
     state.minPrice = 0;
     state.onlyAvailable = false;
-    state.freeShipping = false;
     state.onlyOffers = false;
     state.sort = 'relevancia';
     $('#search-form input').value = '';
@@ -379,7 +372,6 @@ async function main() {
     $('#f-price-min').value = '';
     $('#f-price-max').value = '';
     $('#f-available').checked = false;
-    $('#f-shipping').checked = false;
     $('#f-offers').checked = false;
     $('#f-sort').value = 'relevancia';
     update({});
@@ -399,7 +391,6 @@ async function main() {
       },
       minPrice: () => ($('#f-price-min').value = ''),
       onlyAvailable: () => ($('#f-available').checked = false),
-      freeShipping: () => ($('#f-shipping').checked = false),
       onlyOffers: () => ($('#f-offers').checked = false),
     };
     resets[key]?.();
@@ -409,7 +400,7 @@ async function main() {
           ? Number(priceInput.max)
           : key === 'minPrice'
             ? 0
-            : key === 'onlyAvailable' || key === 'freeShipping' || key === 'onlyOffers'
+            : key === 'onlyAvailable' || key === 'onlyOffers'
               ? false
               : '',
     };
