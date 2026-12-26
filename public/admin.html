@@ -499,6 +499,7 @@
         </div>
         <label class="check-row" style="display:flex;align-items:flex-start;gap:10px;margin:16px 0 4px"><input id="bulk-zip-apply-template" type="checkbox" style="width:auto;margin-top:3px"><span><strong>Aplicar plantilla de la tienda a esta tanda</strong><small class="subtle" style="display:block">Desactivada por defecto. Actívala solo si las fotos aún no tienen la plantilla.</small></span></label>
         <p id="bulk-zip-summary" class="subtle">Aún no has seleccionado un ZIP.</p>
+        <p class="subtle">Cada fila representa una foto, por eso el SKU puede repetirse. “Lista para subir” significa que la foto sigue pendiente. “Duplicada en ZIP” indica que esa misma foto aparece más de una vez dentro del archivo y se omitirá.</p>
         <div class="table-card" id="bulk-zip-preview-wrap" hidden><div class="table-scroll"><table><thead><tr><th>Imagen</th><th>Código</th><th>Producto</th><th>Estado</th></tr></thead><tbody id="bulk-zip-preview"></tbody></table></div></div>
         <div class="form-actions"><button id="bulk-zip-cancel" class="button secondary" type="button">Cancelar</button><button id="bulk-zip-submit" class="button" type="button" disabled>Asignar imágenes</button></div>
       </section>
@@ -645,10 +646,10 @@
       </section>
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-    <script src="assets/js/zip-images.js?v=20261227-image-missing-registry" defer></script>
+    <script src="assets/js/zip-images.js?v=20261227-zip-status-clarity" defer></script>
     <script src="assets/js/admin.js?v=20261227-cash-credit-base" defer></script>
     <script src="assets/js/bulk-products.js?v=20261227-cash-credit-base" defer></script>
-    <script src="assets/js/bulk-zip-images.js?v=20261227-image-missing-registry" defer></script>
+    <script src="assets/js/bulk-zip-images.js?v=20261227-zip-status-clarity" defer></script>
 
       <script src="assets/js/motion.js?v=20261126-soft" defer></script>
   </body>

@@ -44,9 +44,13 @@
   }
 
   function statusLabel(row) {
-    if (row.status === 'matched') return 'Lista';
+    if (row.status === 'matched') return 'Lista para subir';
     if (row.status === 'validating') return 'Validando…';
-    if (row.status === 'skipped') return 'Omitida';
+    if (row.status === 'skipped') {
+      if (/dentro del ZIP/i.test(String(row.message || ''))) return 'Duplicada en ZIP';
+      if (/ya estaba cargada/i.test(String(row.message || ''))) return 'Ya cargada';
+      return 'Omitida';
+    }
     if (row.status === 'uploading') return 'Subiendo…';
     if (row.status === 'uploaded') return 'Subida';
     if (row.status === 'ready') return 'Falta asignar';
