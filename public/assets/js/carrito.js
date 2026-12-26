@@ -1,7 +1,5 @@
 import { $, PLACEHOLDER, cart, escapeHtml, getThumbSrc, initChrome, loadConfig, money, toast } from './core.js?v=20261208-theme-orders';
 
-let FREE_SHIPPING_FROM = 300000;
-let SHIPPING_FLAT = 25000;
 let PAYMENT_INSTRUCTIONS = 'Solicita a la tienda los datos de pago por WhatsApp antes de realizar la transferencia.';
 
 async function main() {
@@ -21,8 +19,6 @@ async function main() {
   form.addEventListener('submit', (event) => submit(event, form, config));
 
   config = await configPromise;
-  FREE_SHIPPING_FROM = config.store?.freeShippingFrom ?? FREE_SHIPPING_FROM;
-  SHIPPING_FLAT = config.store?.shippingFlat ?? SHIPPING_FLAT;
   PAYMENT_INSTRUCTIONS = config.store?.paymentInstructions || PAYMENT_INSTRUCTIONS;
   render();
   await chromeReady;
@@ -75,22 +71,12 @@ function render() {
     .join('');
 
   const subtotal = cart.subtotal();
-  const freeShipping = subtotal >= FREE_SHIPPING_FROM;
-  const shipping = freeShipping ? 0 : SHIPPING_FLAT;
-  const missing = Math.max(0, FREE_SHIPPING_FROM - subtotal);
-
   summary.innerHTML = `
     <h3 style="margin-top:0">Resumen</h3>
-    <div class="summary-row"><span>Subtotal (${cart.count()} productos)</span><b>${money(subtotal)}</b></div>
-    <div class="summary-row"><span>Envio</span><b>${shipping === 0 ? '<span style="color:var(--success)">Gratis</span>' : money(shipping)}</b></div>
-    ${
-      missing > 0
-        ? `<p class="muted" style="font-size:.85rem">Te faltan <b>${money(missing)}</b> para envio gratis.</p>
-           <div class="progress"><div class="progress-bar" style="width:${Math.min(100, (subtotal / FREE_SHIPPING_FROM) * 100)}%"></div></div>`
-        : '<p style="font-size:.85rem;color:var(--success)">🎉 Tienes envio gratis en este pedido.</p>'
-    }
-    <div class="summary-total"><span>Total</span><b>${money(subtotal + shipping)}</b></div>
-    <p class="muted" style="font-size:.8rem">Impuestos incluidos. El pago se confirma cuando la tienda revisa tu comprobante.</p>`;
+    <div class="summary-row"><span>Productos (${cart.count()})</span><b>${money(subtotal)}</b></div>
+    <div class="summary-row"><span>Envío</span><b>Se acuerda por WhatsApp</b></div>
+    <div class="summary-total"><span>Subtotal de productos</span><b>${money(subtotal)}</b></div>
+    <p class="muted" style="font-size:.8rem">El costo de envío depende del destino. La tienda lo confirmará por WhatsApp antes de finalizar la compra.</p>`;
 
   formPanel.hidden = false;
 }
@@ -142,8 +128,6 @@ async function submit(event, form, config) {
     return;
   }
   const subtotal = cart.subtotal();
-  const shipping = subtotal >= FREE_SHIPPING_FROM ? 0 : SHIPPING_FLAT;
-  const total = subtotal + shipping;
   const productLines = items.map((item, index) => {
     const quantity = Math.max(1, Number(item.qty) || 1);
     const variant = item.variant || item.variantName || item.option || '';
@@ -171,8 +155,9 @@ async function submit(event, form, config) {
     productLines,
     '',
     'Subtotal: ' + money(subtotal),
-    'Envío: ' + (shipping === 0 ? 'Gratis' : money(shipping)),
-    'TOTAL: ' + money(total),
+    'Envío: por confirmar según el destino',
+    'Subtotal de productos: ' + money(subtotal),
+    'El total final se confirma cuando acordemos el costo de envío por WhatsApp.',
     '',
     'PAGO',
     PAYMENT_INSTRUCTIONS,
