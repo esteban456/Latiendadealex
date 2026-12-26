@@ -612,14 +612,18 @@ async function adminApi(request, url, env) {
 }
 
 function productPricingPlan(product) {
-  const cost = Number(product.cost);
-  if (!Number.isFinite(cost) || cost <= 0) return null;
-  const prices = priceForCost(cost);
+  const storedCost = Number(product.cost);
+  const usesPriceAsBase = !Number.isFinite(storedCost) || storedCost <= 0;
   const variants = Array.isArray(product.variants) ? product.variants : [];
   const currentCashVariant = variants.find((variant) => /contado|precio único|precio unico/i.test(String(variant.label || '')));
   const currentCreditVariant = variants.find((variant) => /cr[eé]dito/i.test(String(variant.label || '')));
   const currentCash = Number(currentCashVariant?.price) || Number(product.price) || 0;
   const currentCompareAt = Number(product.compareAt) || currentCash;
+  const cost = usesPriceAsBase
+    ? (currentCompareAt > currentCash ? currentCompareAt : currentCash)
+    : storedCost;
+  if (!Number.isFinite(cost) || cost <= 0) return null;
+  const prices = priceForCost(cost);
   const manualDiscount = currentCompareAt > currentCash;
   const salePrice = manualDiscount
     ? Math.max(1, Math.min(prices.contado - 1, Math.round((prices.contado * currentCash / currentCompareAt) / 100) * 100))
@@ -627,7 +631,7 @@ function productPricingPlan(product) {
   const hasCredit = Boolean(currentCreditVariant) || Number(product.maxPrice) > currentCash;
   const currentCredit = Number(currentCreditVariant?.price) || Number(product.maxPrice) || currentCash;
   return {
-    cost, cash: salePrice, regularCash: prices.contado,
+    cost, usesPriceAsBase, cash: salePrice, regularCash: prices.contado,
     credit: hasCredit ? prices.credito : prices.contado,
     hasCredit, manualDiscount,
     currentCash, currentCredit,
@@ -638,24 +642,26 @@ function productPricingPlan(product) {
 async function adminPricingPreview(db) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const rows = (await db.prepare('SELECT id, data FROM products ORDER BY rowid').all()).results || [];
-  const summary = { total: rows.length, eligible: 0, withoutCost: 0, changed: 0, tiers: { below200k: 0, from200kTo500k: 0, from500kTo1500k: 0, from1500k: 0 }, examples: [] };
+  const summary = { total: rows.length, eligible: 0, priceBase: 0, withoutCost: 0, changed: 0, tiers: { below200k: 0, from200kTo500k: 0, from500kTo1500k: 0, from1500k: 0 }, examples: [] };
   for (const row of rows) {
     let product;
     try { product = JSON.parse(row.data); } catch { summary.withoutCost += 1; continue; }
     const plan = productPricingPlan(product);
     if (!plan) { summary.withoutCost += 1; continue; }
     summary.eligible += 1;
+    if (plan.usesPriceAsBase) summary.priceBase += 1;
     if (plan.cost < 200000) summary.tiers.below200k += 1;
     else if (plan.cost < 500000) summary.tiers.from200kTo500k += 1;
     else if (plan.cost < 1500000) summary.tiers.from500kTo1500k += 1;
     else summary.tiers.from1500k += 1;
-    const differs = plan.cash !== plan.currentCash
+    const differs = plan.usesPriceAsBase
+      || plan.cash !== plan.currentCash
       || (plan.hasCredit && plan.credit !== plan.currentCredit)
       || plan.regularCash !== plan.currentCompareAt;
     if (differs) summary.changed += 1;
     if (summary.examples.length < 15) {
       summary.examples.push({
-        id: row.id, name: clean(product.name, 200), sku: clean(product.sku, 120), cost: plan.cost,
+        id: row.id, name: clean(product.name, 200), sku: clean(product.sku, 120), cost: plan.cost, usesPriceAsBase: plan.usesPriceAsBase,
         currentCash: plan.currentCash, newCash: plan.cash, regularCash: plan.regularCash,
         currentCredit: plan.hasCredit ? plan.currentCredit : null, newCredit: plan.hasCredit ? plan.credit : null,
       });
@@ -682,7 +688,8 @@ async function adminRepriceBatch(db, body) {
     const creditIndex = variants.findIndex((variant) => /cr[eé]dito/i.test(String(variant.label || '')));
     if (cashIndex >= 0) variants[cashIndex].price = plan.cash;
     if (creditIndex >= 0) variants[creditIndex].price = plan.credit;
-    const changed = plan.cash !== plan.currentCash
+    const changed = plan.usesPriceAsBase
+      || plan.cash !== plan.currentCash
       || (plan.hasCredit && plan.credit !== plan.currentCredit)
       || plan.regularCash !== plan.currentCompareAt;
     if (!changed) { unchanged += 1; continue; }
@@ -1179,13 +1186,22 @@ async function adminSave(db, body, refreshMeta = true) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const name = clean(body.name, 200);
   const category = clean(body.category, 100);
-  const cost = Number(body.cost);
-  const hasCost = Number.isFinite(cost) && cost > 0;
-  const priced = hasCost ? priceForCost(cost) : null;
   const requestedPrice = Number(body.price);
+  const providedCost = Number(body.cost);
+  const hasProvidedCost = Number.isFinite(providedCost) && providedCost > 0;
+  const hasCost = hasProvidedCost || (!body.id && Number.isFinite(requestedPrice) && requestedPrice > 0);
+  const cost = hasProvidedCost ? providedCost : (hasCost ? requestedPrice : 0);
+  const priced = hasCost ? priceForCost(cost) : null;
   const requestedDiscountPrice = Number(body.discountPrice);
-  const price = priced ? priced.contado : (Number.isFinite(requestedDiscountPrice) && requestedDiscountPrice > 0 ? requestedDiscountPrice : requestedPrice);
-  const compareAtPrice = priced ? price : (Number.isFinite(requestedPrice) && requestedPrice > price ? requestedPrice : Number(body.compareAt));
+  const priceDiscountRatio = !hasProvidedCost && !body.id && priced && requestedDiscountPrice > 0 && requestedDiscountPrice < requestedPrice
+    ? requestedDiscountPrice / requestedPrice
+    : 1;
+  const price = priced
+    ? Math.max(1, Math.round((priced.contado * priceDiscountRatio) / 100) * 100)
+    : (Number.isFinite(requestedDiscountPrice) && requestedDiscountPrice > 0 ? requestedDiscountPrice : requestedPrice);
+  const compareAtPrice = priced
+    ? (priceDiscountRatio < 1 ? priced.contado : price)
+    : (Number.isFinite(requestedPrice) && requestedPrice > price ? requestedPrice : Number(body.compareAt));
   const offerCredit = body.offerCredit !== false;
   const creditPrice = priced ? priced.credito : (offerCredit ? Number(body.creditPrice || price) : price);
   if (offerCredit && (!Number.isFinite(creditPrice) || creditPrice <= 0)) return json({ error: 'El precio a credito debe ser valido.' }, 400);

@@ -94,7 +94,8 @@
     const costValue = number(pick(record, aliases.cost));
     const price = number(pick(record, aliases.price));
     const discountPrice = number(pick(record, aliases.discountPrice));
-    const cost = costValue > 0 ? costValue : null;
+    const cost = costValue > 0 ? costValue : (price > 0 ? price : null);
+    const costSource = costValue > 0 ? 'Costo' : (price > 0 ? 'Precio' : '—');
     const activeValue = String(pick(record, aliases.active) ?? '').trim().toLowerCase();
     const active = activeValue === '' || !['no', 'false', '0', 'inactivo', 'inactive'].includes(activeValue);
     const variations = [
@@ -107,8 +108,8 @@
     return {
       sourceRow: Number(record.__sourceRow) || 0,
       name, sku, brand,
-      cost, price, discountPrice, active, category, description,
-      hasCost: cost > 0,
+      cost, costSource, price, discountPrice, active, category, description,
+      hasCost: costValue > 0,
       hasPrice: price > 0,
       hasDiscountPrice: discountPrice > 0,
       hasName: Boolean(name), hasCategory: Boolean(rawCategory), hasDescription: Boolean(description), hasBrand: Boolean(explicitBrand), hasActive: activeValue !== '',
@@ -181,7 +182,7 @@
       const reason = ok ? (mode === 'update' ? 'Se buscará por SKU; las imágenes se conservan' : 'Lista para agregar')
         : (mode === 'update' ? (!item.sku ? 'Falta SKU' : 'No hay datos para actualizar') : (!item.name ? 'Falta nombre' : !item.category ? 'Falta categoría' : 'Precio inválido'));
       const rowNumber = item.sourceRow || start + index + 2;
-      return `<tr><td>${rowNumber}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.category)}</td><td>${item.cost ? item.cost.toLocaleString('es-CO') : '—'}</td><td class="${ok ? '' : 'danger-text'}">${reason}</td></tr>`;
+      return `<tr><td>${rowNumber}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.category)}</td><td>${item.cost ? item.cost.toLocaleString('es-CO') + ' (' + item.costSource + ')' : '—'}</td><td class="${ok ? '' : 'danger-text'}">${reason}</td></tr>`;
     }).join('');
     $('#bulk-products-preview-wrap').hidden = !rows.length;
     let pager = $('#bulk-products-pager');

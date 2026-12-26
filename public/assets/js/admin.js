@@ -1504,18 +1504,19 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
     $('#pricing-preview-content').hidden = false;
     const tier = data.tiers || {};
     const cards = [
-      ['Con costo', data.eligible],
+      ['Con costo guardado', Math.max(0, Number(data.eligible || 0) - Number(data.priceBase || 0))],
+      ['PRECIO usado como base', data.priceBase],
       ['Precios por actualizar', data.changed],
-      ['Sin costo guardado', data.withoutCost],
+      ['Sin base válida', data.withoutCost],
       ['Total del catálogo', data.total],
     ];
     $('#pricing-preview-grid').innerHTML = cards.map(([title, value]) => '<div class="pricing-preview-stat"><small>' + escapeHtml(title) + '</small><strong>' + Number(value || 0).toLocaleString('es-CO') + '</strong></div>').join('');
     const warning = $('#pricing-preview-warning');
     warning.hidden = !data.withoutCost;
     warning.textContent = data.withoutCost
-      ? data.withoutCost.toLocaleString('es-CO') + ' productos no tienen un costo guardado. Se omitirán; su precio no se puede deducir con seguridad a partir del precio de venta.'
-      : 'Todos los productos tienen un costo guardado.';
-    $('#pricing-preview-rows').innerHTML = (data.examples || []).map((item) => '<tr><td>' + escapeHtml(item.name || item.id) + '<small>' + escapeHtml(item.sku || item.id) + '</small></td><td>' + formatMoney(item.cost) + '</td><td>' + setMoneyChange(item.currentCash, item.newCash) + '</td><td>' + setMoneyChange(item.currentCredit, item.newCredit) + '</td></tr>').join('');
+      ? data.withoutCost.toLocaleString('es-CO') + ' productos no tienen costo ni PRECIO válido, por eso no se pueden calcular.'
+      : 'Los productos sin costo usan PRECIO como base para calcular contado y crédito.';
+    $('#pricing-preview-rows').innerHTML = (data.examples || []).map((item) => '<tr><td>' + escapeHtml(item.name || item.id) + '<small>' + escapeHtml(item.sku || item.id) + '</small></td><td>' + formatMoney(item.cost) + (item.usesPriceAsBase ? ' (PRECIO)' : ' (Costo)') + '</td><td>' + setMoneyChange(item.currentCash, item.newCash) + '</td><td>' + setMoneyChange(item.currentCredit, item.newCredit) + '</td></tr>').join('');
     $('#pricing-progress').textContent = 'Tramos: < ' + formatMoney(200000) + ' (' + Number(tier.below200k || 0).toLocaleString('es-CO') + '); $200.000–$499.999 (' + Number(tier.from200kTo500k || 0).toLocaleString('es-CO') + '); $500.000–$1.499.999 (' + Number(tier.from500kTo1500k || 0).toLocaleString('es-CO') + '); desde $1.500.000 (' + Number(tier.from1500k || 0).toLocaleString('es-CO') + ').';
     startButton.textContent = data.changed
       ? 'Recalcular ' + data.changed.toLocaleString('es-CO') + ' precios'
@@ -1527,7 +1528,7 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
     $('#pricing-preview-content').hidden = true;
     startButton.disabled = true;
     startButton.textContent = 'Preparando vista previa…';
-    pricingNotice('Leyendo los costos guardados para calcular los nuevos precios…');
+    pricingNotice('Leyendo el costo guardado o el precio base de cada producto…');
     try {
       const data = await request('/api/admin/pricing/preview');
       renderPreview(data);
@@ -1548,7 +1549,7 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
   modal.addEventListener('click', (event) => { if (event.target === modal) closeModal(); });
   startButton.addEventListener('click', async () => {
     if (!preview || !preview.changed || running) return;
-    if (!confirm('Se recalcularán los precios de contado y crédito de ' + preview.changed.toLocaleString('es-CO') + ' productos que tienen costo. ¿Continuar?')) return;
+    if (!confirm('Se recalcularán los precios de contado y crédito de ' + preview.changed.toLocaleString('es-CO') + ' productos con base válida. ¿Continuar?')) return;
     running = true;
     startButton.disabled = true;
     cancelButton.disabled = true;
@@ -1571,7 +1572,7 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
         $('#pricing-progress').textContent = 'Lote ' + batch + ' · ' + Math.min(offset, preview.total).toLocaleString('es-CO') + ' de ' + preview.total.toLocaleString('es-CO') + ' productos revisados.';
       }
       await loadProducts();
-      pricingNotice('Listo: se actualizaron ' + updated.toLocaleString('es-CO') + ' productos; ' + unchanged.toLocaleString('es-CO') + ' ya estaban correctos y ' + withoutCost.toLocaleString('es-CO') + ' se omitieron por no tener costo.', 'success');
+      pricingNotice('Listo: se actualizaron ' + updated.toLocaleString('es-CO') + ' productos; ' + unchanged.toLocaleString('es-CO') + ' ya estaban correctos y ' + withoutCost.toLocaleString('es-CO') + ' se omitieron por no tener una base válida.', 'success');
       $('#pricing-progress').textContent = 'Los productos quedaron guardados con la plantilla de precios.';
       startButton.textContent = 'Precios actualizados';
     } catch (error) {
