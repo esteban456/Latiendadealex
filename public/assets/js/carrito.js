@@ -174,7 +174,9 @@ async function submit(event, form, config) {
     'Envío: ' + (shipping === 0 ? 'Gratis' : money(shipping)),
     'TOTAL: ' + money(total),
     '',
-    'Pago por transferencia. Por favor envíenme los datos para pagar. Después del pago adjuntaré aquí la captura de confirmación.',
+    'PAGO',
+    PAYMENT_INSTRUCTIONS,
+    'Después de pagar adjuntaré aquí la captura de confirmación.',
   ].filter((line) => line !== '').join('\n');
   const whatsappUrl = 'https://wa.me/' + whatsappNumber + '?text=' + encodeURIComponent(message);
   payButton.disabled = true;
