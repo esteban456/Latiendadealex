@@ -1177,4 +1177,4 @@ body:has(header.header) .card-price{font-family:Arial,Helvetica,sans-serif;font-
 body:has(header.header) .card-price{display:inline-block;font-weight:900;line-height:1.2;-webkit-text-stroke:.35px currentColor;transform:scaleY(1.12);transform-origin:left top;text-shadow:none}
 
 /* Lower the price and financing row slightly within each product card. */
-body:has(header.header) .card-price-row{margin-top:1rem}
+body:has(header.header) .card-price-row{margin-top:2.25rem}
