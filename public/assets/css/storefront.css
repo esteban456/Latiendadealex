@@ -1157,3 +1157,7 @@ html[data-theme="dark"] .subcategory-chip.is-active { background: #a51d27; color
 .card-finance-logo--siste{color:#17428a;font-size:16px;letter-spacing:-.35px}
 .card-finance-logo--siste span{color:#27a844}
 @media(max-width:520px){.card-finance-logos{gap:2px}.card-finance-logo{font-size:15px}.card-finance-logo--siste{font-size:13px}}
+
+/* Slightly emphasize product prices in the storefront cards. */
+body:has(header.header) .card-price{font-size:1.16rem}
+body:has(.catalog) .card-price{font-size:1.22rem}
