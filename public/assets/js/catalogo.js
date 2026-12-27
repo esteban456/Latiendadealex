@@ -9,7 +9,7 @@
   productCard,
   bindAddButtons,
   toast,
-} from './core.js?v=20261227-payment-logos-compact';
+} from './core.js?v=20261227-payment-brands-inline';
 
 const PAGE_SIZE = 48;
 
