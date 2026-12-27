@@ -9,7 +9,7 @@
   productCard,
   bindAddButtons,
   toast,
-} from './core.js?v=20261213-category-image-fix';
+} from './core.js?v=20261227-shipping-quote';
 
 const PAGE_SIZE = 48;
 
