@@ -1151,8 +1151,9 @@ html[data-theme="dark"] .subcategory-chip.is-active { background: #a51d27; color
 .category-browser__subcategories { justify-content:safe center; }
 
 /* Financing logos shown compactly with each product price. */
-.card-price-row{display:flex;align-items:baseline;gap:6px;flex-wrap:nowrap}
+.card-price-row{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
 .card-finance-logos{display:inline-flex;align-items:baseline;gap:7px;margin-left:auto;white-space:nowrap}
-.card-finance-logo{display:inline-block;color:#0878d1;font-size:10px;font-weight:800;line-height:1;letter-spacing:-.45px}
-.card-finance-logo--siste{color:#17428a;font-size:9px;letter-spacing:-.4px}
+.card-finance-logo{display:inline-block;color:#0878d1;font-size:12px;font-weight:800;line-height:1;letter-spacing:-.4px}
+.card-finance-logo--siste{color:#17428a;font-size:11px;letter-spacing:-.35px}
 .card-finance-logo--siste span{color:#27a844}
+@media(max-width:520px){.card-finance-logos{gap:5px}.card-finance-logo{font-size:11px}.card-finance-logo--siste{font-size:10px}}
