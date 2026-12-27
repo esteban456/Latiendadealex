@@ -9,7 +9,7 @@
   productCard,
   bindAddButtons,
   toast,
-} from './core.js?v=20261227-shipping-quote';
+} from './core.js?v=20261227-payment-logos';
 
 const PAGE_SIZE = 48;
 

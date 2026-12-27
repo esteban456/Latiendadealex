@@ -22,13 +22,6 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>" />
       <link rel="stylesheet" href="assets/css/navidad.css?v=20261127" />
       <link rel="stylesheet" href="assets/css/theme-polish.css?v=20261208-orders-dark-fix" />
-    <style>
-      .checkout-payment-options{display:flex;gap:.65rem;flex-wrap:wrap;margin:.75rem 0 .4rem}
-      .checkout-payment-brand{display:inline-block;position:relative;width:154px;height:48px;overflow:hidden;border:1px solid rgba(125,145,160,.35);border-radius:11px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-      .checkout-payment-brand img{position:absolute;left:50%;width:190px;height:190px;max-width:none;object-fit:contain;transform:translateX(-50%)}
-      .checkout-payment-brand--addi img{top:-22px}
-      .checkout-payment-brand--siste img{top:-49px}
-    </style>
   </head>
   <body>
     <div class="topbar">
@@ -112,13 +105,7 @@
               <div class="panel" style="margin:.5rem 0;padding:1rem">
                 <strong>Pago por transferencia y captura</strong>
                 <p class="muted" data-payment-instructions style="margin:.4rem 0">Solicita a la tienda los datos de transferencia por WhatsApp.</p>
-                <p class="muted" style="font-size:.85rem;margin:0">La tienda te confirma los datos para transferir. Si deseas pagar con financiación, consulta por WhatsApp las opciones de Addi y Sistecrédito.</p>
-                <div class="checkout-payment-options" aria-label="Opciones de financiación para consultar">
-                  <span class="checkout-payment-brand checkout-payment-brand--addi"><img src="https://cdn.pushalert.co/icons/default_icon-76007.png?1734539380" alt="Addi" loading="lazy" referrerpolicy="no-referrer" /></span>
-                  <span class="checkout-payment-brand checkout-payment-brand--siste"><img src="https://images.seeklogo.com/logo-png/46/2/sistecredito-logo-png_seeklogo-469681.png" alt="Sistecrédito" loading="lazy" referrerpolicy="no-referrer" /></span>
-                </div>
-                <p class="muted" style="font-size:.82rem;margin:0">Después del pago, adjunta la captura de confirmación en el mismo chat de WhatsApp.</p>
-              </div>
+                <p class="muted" style="font-size:.85rem;margin:0">Después del pago, adjunta la captura de confirmación en el mismo chat de WhatsApp. Consulta allí las opciones y condiciones de pago disponibles.</p>
               <p data-checkout-error style="color: var(--danger); font-size: 0.9rem" hidden></p>
               <button class="btn btn-accent btn-block" type="submit" data-pay>Abrir WhatsApp para enviar</button>
             </form>

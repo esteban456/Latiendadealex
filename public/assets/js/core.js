@@ -214,6 +214,7 @@ export function productCard(product) {
             <div class="card-installments">
               en ${installments} cuotas de ${money(installmentPrice)}
             </div>
+            <div class="card-finance-logos" aria-label="Consulta financiación con Addi o Sistecrédito"><span class="card-finance-logo card-finance-logo--addi"><img src="https://cdn.pushalert.co/icons/default_icon-76007.png?1734539380" alt="Addi" loading="lazy" /></span><span class="card-finance-logo card-finance-logo--siste"><img src="https://images.seeklogo.com/logo-png/46/2/sistecredito-logo-png_seeklogo-469681.png" alt="Sistecrédito" loading="lazy" /></span></div>
             <div class="card-delivery">📅 Recíbelo el ${deliveryDate}</div>
           </div>
           <div class="card-buy-actions">
