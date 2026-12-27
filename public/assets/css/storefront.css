@@ -1161,3 +1161,7 @@ html[data-theme="dark"] .subcategory-chip.is-active { background: #a51d27; color
 /* Slightly emphasize product prices in the storefront cards. */
 body:has(header.header) .card-price{font-size:1.16rem}
 body:has(.catalog) .card-price{font-size:1.22rem}
+
+/* Second small increase for product price hierarchy. */
+body:has(header.header) .card-price{font-size:1.22rem}
+body:has(.catalog) .card-price{font-size:1.30rem}
