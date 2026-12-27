@@ -9,7 +9,7 @@
   productCard,
   bindAddButtons,
   toast,
-} from './core.js?v=20261227-payment-logos';
+} from './core.js?v=20261227-payment-logos-visible';
 
 const PAGE_SIZE = 48;
 
