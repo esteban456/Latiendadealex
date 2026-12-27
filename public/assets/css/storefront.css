@@ -1167,5 +1167,5 @@ body:has(header.header) .card-price{font-size:1.22rem}
 body:has(.catalog) .card-price{font-size:1.30rem}
 
 /* Third small increase for product price hierarchy. */
-body:has(header.header) .card-price{font-size:1.28rem}
-body:has(.catalog) .card-price{font-size:1.36rem}
+body:has(header.header) .card-price{font-size:1.34rem}
+body:has(.catalog) .card-price{font-size:1.42rem}
