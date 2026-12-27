@@ -1185,3 +1185,8 @@ body:has(header.header) .card-body{gap:4px;padding:10px 3px 4px}
 body:has(header.header) .card-name{min-height:0}
 body:has(header.header) .card-description{-webkit-line-clamp:1;line-height:1.35}
 body:has(header.header) .card-price-row{margin-top:.75rem}
+
+/* Small additional height reduction for product cards. */
+body:has(header.header) .card-media{aspect-ratio:1.18/1}
+body:has(header.header) .card-body{gap:3px;padding:8px 3px 3px}
+body:has(header.header) .card-price-row{margin-top:.5rem}
