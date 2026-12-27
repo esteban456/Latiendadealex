@@ -1151,12 +1151,12 @@ html[data-theme="dark"] .subcategory-chip.is-active { background: #a51d27; color
 .category-browser__subcategories { justify-content:safe center; }
 
 /* Financing logos shown compactly with each product price. */
-.card-finance-logos{display:flex;align-items:center;gap:10px;margin:5px 0 2px;flex-wrap:wrap}
-.card-finance-logo{display:inline-flex;align-items:center;gap:3px;min-height:20px;color:#6b7280;font-size:10px;font-weight:800;line-height:1}
-.card-finance-logo--addi b{color:#0878d1;font-size:12px;letter-spacing:-.5px}
+.card-finance-logos{display:flex;align-items:center;gap:4px;margin:1px 0 0;flex-wrap:wrap}
+.card-finance-logo{display:inline-flex;align-items:center;gap:2px;min-height:16px;color:#6b7280;font-size:9px;font-weight:800;line-height:1}
+.card-finance-logo--addi b{color:#0878d1;font-size:11px;letter-spacing:-.5px}
 .card-finance-logo--siste b{color:#17428a;font-size:9px;letter-spacing:-.35px}
 .card-finance-logo--siste b span{color:#27a844}
-.card-finance-crop{display:inline-block;position:relative;width:58px;height:20px;overflow:hidden;flex:0 0 58px}
-.card-finance-crop img{position:absolute;left:50%;width:86px;height:86px;max-width:none;object-fit:contain;transform:translateX(-50%)}
-.card-finance-logo--addi .card-finance-crop img{top:-6px}
-.card-finance-logo--siste .card-finance-crop img{top:-16px}
+.card-finance-crop{display:inline-block;position:relative;width:40px;height:16px;overflow:hidden;flex:0 0 40px}
+.card-finance-crop img{position:absolute;left:50%;width:70px;height:70px;max-width:none;object-fit:contain;transform:translateX(-50%)}
+.card-finance-logo--addi .card-finance-crop img{top:-10px}
+.card-finance-logo--siste .card-finance-crop img{top:-23px}

@@ -210,11 +210,11 @@ export function productCard(product) {
               <span class="card-price">${money(product.price)}</span>
               ${hasOffer ? `<span class="price-old">${money(listPrice)}</span>` : ''}
             </div>
+            <div class="card-finance-logos" aria-label="Consulta financiación con Addi o Sistecrédito"><span class="card-finance-logo card-finance-logo--addi"><span class="card-finance-crop"><img src="https://cdn.pushalert.co/icons/default_icon-76007.png?1734539380" alt="" loading="lazy" /></span><b>addi</b></span><span class="card-finance-logo card-finance-logo--siste"><span class="card-finance-crop"><img src="https://images.seeklogo.com/logo-png/46/2/sistecredito-logo-png_seeklogo-469681.png" alt="" loading="lazy" /></span><b>siste<span>crédito</span></b></span></div>
             ${creditPrice ? `<div class="card-credit">o a crédito ${money(creditPrice)}</div>` : ''}
             <div class="card-installments">
               en ${installments} cuotas de ${money(installmentPrice)}
             </div>
-            <div class="card-finance-logos" aria-label="Consulta financiación con Addi o Sistecrédito"><span class="card-finance-logo card-finance-logo--addi"><span class="card-finance-crop"><img src="https://cdn.pushalert.co/icons/default_icon-76007.png?1734539380" alt="" loading="lazy" /></span><b>addi</b></span><span class="card-finance-logo card-finance-logo--siste"><span class="card-finance-crop"><img src="https://images.seeklogo.com/logo-png/46/2/sistecredito-logo-png_seeklogo-469681.png" alt="" loading="lazy" /></span><b>siste<span>crédito</span></b></span></div>
             <div class="card-delivery">📅 Recíbelo el ${deliveryDate}</div>
           </div>
           <div class="card-buy-actions">

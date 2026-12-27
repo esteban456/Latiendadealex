@@ -1,4 +1,4 @@
-import { $, escapeHtml, getImageSrc, getThumbSrc, initChrome, loadConfig, money, plainText, productCard, productImageBackground, addToCart, bindAddButtons, toast } from './core.js?v=20261227-payment-logos-visible';
+import { $, escapeHtml, getImageSrc, getThumbSrc, initChrome, loadConfig, money, plainText, productCard, productImageBackground, addToCart, bindAddButtons, toast } from './core.js?v=20261227-payment-logos-compact';
 
 const PLACEHOLDER =
   'data:image/svg+xml;utf8,' +
