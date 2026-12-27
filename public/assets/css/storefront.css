@@ -1169,3 +1169,6 @@ body:has(.catalog) .card-price{font-size:1.30rem}
 /* Third small increase for product price hierarchy. */
 body:has(header.header) .card-price{font-size:1.34rem}
 body:has(.catalog) .card-price{font-size:1.42rem}
+
+/* Compact, bold price lettering matching the supplied sample. */
+body:has(header.header) .card-price{font-family:Arial,Helvetica,sans-serif;font-weight:800;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
