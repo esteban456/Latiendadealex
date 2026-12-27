@@ -22,6 +22,16 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>" />
       <link rel="stylesheet" href="assets/css/navidad.css?v=20261127" />
       <link rel="stylesheet" href="assets/css/theme-polish.css?v=20261208-orders-dark-fix" />
+    <style>
+      .checkout-payment-options{display:flex;gap:.65rem;flex-wrap:wrap;margin:.75rem 0 .4rem}
+      .checkout-payment-brand{display:inline-flex;align-items:center;gap:.42rem;min-height:42px;padding:.45rem .8rem;border:1px solid rgba(125,145,160,.35);border-radius:11px;background:#fff;color:#16202b;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+      .checkout-payment-brand strong{font-size:1.22rem;letter-spacing:-.06em}
+      .checkout-payment-brand--addi strong{color:#1675d1;font-weight:800}
+      .checkout-payment-brand--addi .brand-mark{color:#1675d1;font-size:1.25rem}
+      .checkout-payment-brand--siste strong{color:#163a7a;font-size:1.02rem;letter-spacing:-.04em}
+      .checkout-payment-brand--siste strong span{color:#20a666}
+      .checkout-payment-brand--siste .brand-mark{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:#20a666;color:#fff;font-size:.8rem;font-weight:800}
+    </style>
   </head>
   <body>
     <div class="topbar">
@@ -105,7 +115,12 @@
               <div class="panel" style="margin:.5rem 0;padding:1rem">
                 <strong>Pago por transferencia y captura</strong>
                 <p class="muted" data-payment-instructions style="margin:.4rem 0">Solicita a la tienda los datos de transferencia por WhatsApp.</p>
-                <p class="muted" style="font-size:.85rem;margin:0">Después de realizar la transferencia, adjunta la captura de confirmación en el mismo chat de WhatsApp.</p>
+                <p class="muted" style="font-size:.85rem;margin:0">La tienda te confirma los datos para transferir. Si deseas pagar con financiación, consulta por WhatsApp las opciones de Addi y Sistecrédito.</p>
+                <div class="checkout-payment-options" aria-label="Opciones de financiación para consultar">
+                  <span class="checkout-payment-brand checkout-payment-brand--addi" role="img" aria-label="Addi"><span class="brand-mark" aria-hidden="true">✦</span><strong>addi</strong></span>
+                  <span class="checkout-payment-brand checkout-payment-brand--siste" role="img" aria-label="Sistecrédito"><span class="brand-mark" aria-hidden="true">✓</span><strong>siste<span>crédito</span></strong></span>
+                </div>
+                <p class="muted" style="font-size:.82rem;margin:0">Después del pago, adjunta la captura de confirmación en el mismo chat de WhatsApp.</p>
               </div>
               <p data-checkout-error style="color: var(--danger); font-size: 0.9rem" hidden></p>
               <button class="btn btn-accent btn-block" type="submit" data-pay>Abrir WhatsApp para enviar</button>
