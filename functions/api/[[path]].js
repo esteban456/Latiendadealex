@@ -608,6 +608,10 @@ async function adminApi(request, url, env) {
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/upload-auth') return imageKitUploadAuth(env, body);
   if (request.method === 'POST' && url.pathname === '/api/admin/upload') return uploadImage(env, body);
+  if (request.method === 'POST' && url.pathname === '/api/admin/images/github-backup') {
+    try { return await adminBackupImageKitToGithub(env, body); }
+    catch (error) { console.error('adminBackupImageKitToGithub error:', error); return json({ error: 'Error al respaldar ImageKit en GitHub. ' + String(error?.message || error).slice(0, 220) }, 500); }
+  }
   return json({ error: 'Ruta de administración no encontrada.' }, 404);
 }
 
@@ -1771,6 +1775,156 @@ async function uploadImage(env, body) {
     return json({ error: result.message || 'ImageKit no pudo guardar la imagen.' }, 502);
   }
   return json({ image: result.url });
+}
+
+
+async function adminBackupImageKitToGithub(env, body) {
+  if (!env.IMAGEKIT_PRIVATE_KEY) return json({ error: 'Configura IMAGEKIT_PRIVATE_KEY en los secretos de Cloudflare.' }, 503);
+  if (!env.GITHUB_TOKEN) return json({ error: 'Falta el secreto GITHUB_TOKEN en Cloudflare. Crea un token de GitHub con permiso Contents: Read and write para esteban456/Latiendadealex.' }, 503);
+
+  const rootFolder = '/' + String(env.IMAGEKIT_FOLDER || '/Latiendadealex').replace(/^\/+|\/+$/g, '');
+  const requestedFolder = String(body.folderPath || rootFolder).replace(/\/+/g, '/').replace(/\/$/, '') || '/';
+  if (requestedFolder !== rootFolder && !requestedFolder.startsWith(rootFolder + '/')) {
+    return json({ error: 'La carpeta debe estar dentro de la carpeta configurada de ImageKit.' }, 400);
+  }
+  const skip = Math.max(0, Math.floor(Number(body.skip) || 0));
+  const batchSize = 3;
+  const maxFileBytes = 8 * 1024 * 1024;
+  const imageKitAuth = 'Basic ' + btoa(env.IMAGEKIT_PRIVATE_KEY + ':');
+  const imageKitList = async (type, limit, offset) => {
+    const url = new URL('https://api.imagekit.io/v1/files');
+    url.searchParams.set('path', requestedFolder);
+    url.searchParams.set('type', type);
+    url.searchParams.set('limit', String(limit));
+    url.searchParams.set('skip', String(offset));
+    if (type === 'file') url.searchParams.set('fileType', 'image');
+    const response = await fetch(url, { headers: { Authorization: imageKitAuth } });
+    const data = await response.json().catch(() => []);
+    if (!response.ok || !Array.isArray(data)) {
+      throw new Error('ImageKit no pudo listar la carpeta ' + requestedFolder + ' (HTTP ' + response.status + ').');
+    }
+    return data;
+  };
+  let files;
+  try { files = await imageKitList('file', batchSize, skip); }
+  catch (error) { return json({ error: String(error?.message || error) }, 502); }
+  let childFolders = [];
+  if (skip === 0) {
+    try {
+      const folders = await imageKitList('folder', 1000, 0);
+      childFolders = folders.map((folder) => {
+        const path = String(folder.folderPath || '');
+        if (path) return path.replace(/\/+/g, '/').replace(/\/$/, '');
+        return requestedFolder.replace(/\/$/, '') + '/' + String(folder.name || '').replace(/^\/+|\/+$/g, '');
+      }).filter((path) => path && path !== requestedFolder && path.startsWith(rootFolder + '/'));
+    } catch (error) {
+      return json({ error: 'No se pudieron listar las subcarpetas de ImageKit. ' + String(error?.message || error) }, 502);
+    }
+  }
+  if (!files.length) return json({ ok: true, rootFolder, folderPath: requestedFolder, nextSkip: skip, folderDone: true, childFolders, processed: 0, skipped: [], message: 'No quedan imágenes en esta carpeta.' });
+
+  const ghApi = 'https://api.github.com';
+  const owner = 'esteban456';
+  const repo = 'Latiendadealex';
+  const ghHeaders = {
+    Accept: 'application/vnd.github+json',
+    Authorization: 'Bearer ' + env.GITHUB_TOKEN,
+    'X-GitHub-Api-Version': '2022-11-28',
+    'Content-Type': 'application/json',
+  };
+  const gh = async (path, options = {}) => {
+    const response = await fetch(ghApi + path, { ...options, headers: { ...ghHeaders, ...(options.headers || {}) } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = String(data.message || 'Error de GitHub').slice(0, 220);
+      throw new Error('GitHub HTTP ' + response.status + ': ' + detail);
+    }
+    return data;
+  };
+  let ref;
+  let currentCommit;
+  try {
+    ref = await gh('/repos/' + owner + '/' + repo + '/git/ref/heads/main');
+    currentCommit = await gh('/repos/' + owner + '/' + repo + '/git/commits/' + ref.object.sha);
+  } catch (error) {
+    return json({ error: 'No se pudo acceder al repositorio de GitHub. ' + String(error?.message || error) }, 502);
+  }
+
+  const skipped = [];
+  const entries = [];
+  const bytesToBase64 = (bytes) => {
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let index = 0; index < bytes.length; index += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(index, Math.min(index + chunkSize, bytes.length)));
+    }
+    return btoa(binary);
+  };
+  const safeSegment = (value) => String(value || '')
+    .replace(/[\\?#%]/g, '_')
+    .replace(/[\u0000-\u001f]/g, '_')
+    .replace(/^\.{1,2}$/, '_');
+  const rootRelative = rootFolder.replace(/^\/+/, '');
+  for (const file of files) {
+    const name = safeSegment(file.name || ('image-' + String(file.fileId || crypto.randomUUID()) + '.img'));
+    if (Number(file.size) > maxFileBytes) {
+      skipped.push({ name, reason: 'Supera el máximo seguro de 8 MB por archivo.' });
+      continue;
+    }
+    try {
+      const imageResponse = await fetch(String(file.url || ''));
+      if (!imageResponse.ok) throw new Error('ImageKit respondió HTTP ' + imageResponse.status + '.');
+      const contentLength = Number(imageResponse.headers.get('content-length')) || Number(file.size) || 0;
+      if (contentLength > maxFileBytes) throw new Error('Supera el máximo seguro de 8 MB por archivo.');
+      const bytes = new Uint8Array(await imageResponse.arrayBuffer());
+      if (bytes.byteLength > maxFileBytes) throw new Error('Supera el máximo seguro de 8 MB por archivo.');
+      let relative = String(file.filePath || requestedFolder + '/' + name).replace(/\\/g, '/').replace(/^\/+/, '');
+      if (rootRelative && relative.startsWith(rootRelative + '/')) relative = relative.slice(rootRelative.length + 1);
+      else if (relative === rootRelative) relative = name;
+      relative = relative.split('/').filter((part) => part && part !== '.' && part !== '..').map(safeSegment).join('/');
+      if (!relative) relative = name;
+      const targetPath = 'backups/imagekit/' + relative;
+      const blob = await gh('/repos/' + owner + '/' + repo + '/git/blobs', {
+        method: 'POST',
+        body: JSON.stringify({ content: bytesToBase64(bytes), encoding: 'base64' }),
+      });
+      entries.push({ path: targetPath, mode: '100644', type: 'blob', sha: blob.sha });
+    } catch (error) {
+      skipped.push({ name, reason: String(error?.message || error).slice(0, 180) });
+    }
+  }
+
+  let commitSha = '';
+  if (entries.length) {
+    try {
+      const tree = await gh('/repos/' + owner + '/' + repo + '/git/trees', {
+        method: 'POST',
+        body: JSON.stringify({ base_tree: currentCommit.tree.sha, tree: entries }),
+      });
+      const commit = await gh('/repos/' + owner + '/' + repo + '/git/commits', {
+        method: 'POST',
+        body: JSON.stringify({ message: 'Backup ImageKit images from ' + requestedFolder, tree: tree.sha, parents: [ref.object.sha] }),
+      });
+      await gh('/repos/' + owner + '/' + repo + '/git/refs/heads/main', {
+        method: 'PATCH',
+        body: JSON.stringify({ sha: commit.sha, force: false }),
+      });
+      commitSha = commit.sha;
+    } catch (error) {
+      return json({ error: 'No se pudo guardar la tanda en GitHub. ' + String(error?.message || error), folderPath: requestedFolder, nextSkip: skip }, 502);
+    }
+  }
+  return json({
+    ok: true,
+    rootFolder,
+    folderPath: requestedFolder,
+    nextSkip: skip + files.length,
+    folderDone: files.length < batchSize,
+    childFolders,
+    processed: entries.length,
+    skipped,
+    commit: commitSha,
+  });
 }
 
 function normalizeAvailability(product) {

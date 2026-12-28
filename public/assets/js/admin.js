@@ -1406,3 +1406,59 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
     }
   });
 })();
+
+
+const githubImageBackupButton = $('#github-image-backup');
+const githubBackupStateKey = 'alx.imagekit.github.backup.v1';
+githubImageBackupButton?.addEventListener('click', async () => {
+  if (!githubImageBackupButton || githubImageBackupButton.disabled) return;
+  let backup = null;
+  try { backup = JSON.parse(localStorage.getItem(githubBackupStateKey) || 'null'); } catch { backup = null; }
+  if (backup && !confirm('Se encontró un respaldo pendiente. ¿Quieres continuar desde la última tanda guardada?')) {
+    localStorage.removeItem(githubBackupStateKey);
+    backup = null;
+  }
+  if (!backup || !Array.isArray(backup.folders) || !backup.folders.length) backup = { folders: [''], index: 0, skip: 0, copied: 0, skipped: [] };
+  githubImageBackupButton.disabled = true;
+  const originalText = githubImageBackupButton.textContent;
+  githubImageBackupButton.textContent = 'Respaldando…';
+  try {
+    while (backup.index < backup.folders.length) {
+      const folderPath = backup.folders[backup.index];
+      const result = await request('/api/admin/images/github-backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folderPath, skip: backup.skip, csrf: state.csrf }),
+      });
+      if (!folderPath && result.rootFolder) backup.folders[backup.index] = result.rootFolder;
+      for (const child of result.childFolders || []) {
+        if (!backup.folders.includes(child)) backup.folders.push(child);
+      }
+      backup.copied += Number(result.processed || 0);
+      backup.skipped.push(...(result.skipped || []));
+      if (result.folderDone) {
+        backup.index += 1;
+        backup.skip = 0;
+      } else {
+        backup.skip = Number(result.nextSkip || 0);
+      }
+      localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
+      notice('Respaldo en curso: ' + backup.copied.toLocaleString('es-CO') + ' imágenes copiadas. Carpeta ' + Math.min(backup.index + 1, backup.folders.length) + ' de ' + backup.folders.length + '.', 'success');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    localStorage.removeItem(githubBackupStateKey);
+    const skippedCount = backup.skipped.length;
+    const skippedNames = backup.skipped.slice(0, 4).map((item) => item.name + ' (' + item.reason + ')').join(' · ');
+    notice(
+      'Respaldo terminado: ' + backup.copied.toLocaleString('es-CO') + ' imágenes copiadas a GitHub.' +
+      (skippedCount ? ' Se omitieron ' + skippedCount.toLocaleString('es-CO') + ' imágenes. ' + skippedNames : ''),
+      skippedCount ? 'error' : 'success',
+    );
+  } catch (error) {
+    localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
+    notice(error.message + ' El avance quedó guardado para continuar al volver a pulsar el botón.', 'error');
+  } finally {
+    githubImageBackupButton.disabled = false;
+    githubImageBackupButton.textContent = originalText;
+  }
+});
