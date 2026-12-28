@@ -608,9 +608,9 @@ async function adminApi(request, url, env) {
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/upload-auth') return imageKitUploadAuth(env, body);
   if (request.method === 'POST' && url.pathname === '/api/admin/upload') return uploadImage(env, body);
-  if (request.method === 'POST' && url.pathname === '/api/admin/images/github-backup') {
-    try { return await adminBackupImageKitToGithub(env, body); }
-    catch (error) { console.error('adminBackupImageKitToGithub error:', error); return json({ error: 'Error al respaldar ImageKit en GitHub. ' + String(error?.message || error).slice(0, 220) }, 500); }
+  if (request.method === 'POST' && url.pathname === '/api/admin/images/github-migrate') {
+    try { return await adminMigrateImageKitToGithub(env, body); }
+    catch (error) { console.error('adminMigrateImageKitToGithub error:', error); return json({ error: 'Error al migrar imágenes de ImageKit a GitHub. ' + String(error?.message || error).slice(0, 220) }, 500); }
   }
   return json({ error: 'Ruta de administración no encontrada.' }, 404);
 }
@@ -1752,36 +1752,83 @@ async function imageKitUploadAuth(env, body) {
   });
 }
 
+async function getOrCreateGitHubMediaRef(gh, owner, repo) {
+  const refPath = '/repos/' + owner + '/' + repo + '/git/ref/heads/media';
+  try { return await gh(refPath); }
+  catch (error) {
+    if (!String(error?.message || error).includes('HTTP 404')) throw error;
+    const main = await gh('/repos/' + owner + '/' + repo + '/git/ref/heads/main');
+    try {
+      await gh('/repos/' + owner + '/' + repo + '/git/refs', {
+        method: 'POST',
+        body: JSON.stringify({ ref: 'refs/heads/media', sha: main.object.sha }),
+      });
+    } catch (createError) {
+      if (!String(createError?.message || createError).includes('HTTP 422')) throw createError;
+    }
+    return await gh(refPath);
+  }
+}
+
 async function uploadImage(env, body) {
-  if (!env.IMAGEKIT_PRIVATE_KEY) return json({ error: 'Configura IMAGEKIT_PRIVATE_KEY en los secretos de Cloudflare.' }, 503);
+  if (!env.GITHUB_TOKEN) return json({ error: 'Falta el secreto GITHUB_TOKEN en Cloudflare para subir imágenes.' }, 503);
   const match = String(body.dataUrl || '').match(/^data:image\/webp;base64,([a-zA-Z0-9+/=]+)$/);
   if (!match) return json({ error: 'Formato de imagen no compatible. Sube una imagen JPG, PNG o WebP.' }, 400);
   const binary = atob(match[1]);
   if (!binary.length || binary.length > 4 * 1024 * 1024) return json({ error: 'La imagen debe pesar menos de 4 MB.' }, 413);
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  const fileName = `producto-${crypto.randomUUID()}.webp`;
-  const form = new FormData();
-  form.set('file', new Blob([bytes], { type: 'image/webp' }), fileName);
-  form.set('fileName', fileName);
-  form.set('folder', env.IMAGEKIT_FOLDER || '/Latiendadealex');
-  form.set('useUniqueFileName', 'true');
-  const authorization = btoa(`${env.IMAGEKIT_PRIVATE_KEY}:`);
-  const response = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
-    method: 'POST', headers: { Authorization: `Basic ${authorization}` }, body: form,
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.url) {
-    console.error('ImageKit upload:', response.status, result.message || result);
-    return json({ error: result.message || 'ImageKit no pudo guardar la imagen.' }, 502);
+  const owner = 'esteban456';
+  const repo = 'Latiendadealex';
+  const filePath = 'media/uploads/producto-' + crypto.randomUUID() + '.webp';
+  const apiUrl = 'https://api.github.com';
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    Authorization: 'Bearer ' + env.GITHUB_TOKEN,
+    'X-GitHub-Api-Version': '2022-11-28',
+    'Content-Type': 'application/json',
+  };
+  const gh = async (path, options = {}) => {
+    const response = await fetch(apiUrl + path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error('GitHub HTTP ' + response.status + ': ' + String(data.message || 'Error de GitHub').slice(0, 180));
+    return data;
+  };
+  try {
+    let binaryData = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binaryData += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+    }
+    const blob = await gh('/repos/' + owner + '/' + repo + '/git/blobs', {
+      method: 'POST',
+      body: JSON.stringify({ content: btoa(binaryData), encoding: 'base64' }),
+    });
+    const ref = await getOrCreateGitHubMediaRef(gh, owner, repo);
+    const current = await gh('/repos/' + owner + '/' + repo + '/git/commits/' + ref.object.sha);
+    const tree = await gh('/repos/' + owner + '/' + repo + '/git/trees', {
+      method: 'POST',
+      body: JSON.stringify({ base_tree: current.tree.sha, tree: [{ path: filePath, mode: '100644', type: 'blob', sha: blob.sha }] }),
+    });
+    const commit = await gh('/repos/' + owner + '/' + repo + '/git/commits', {
+      method: 'POST',
+      body: JSON.stringify({ message: 'Add store image ' + filePath.split('/').pop(), tree: tree.sha, parents: [ref.object.sha] }),
+    });
+    await gh('/repos/' + owner + '/' + repo + '/git/refs/heads/media', {
+      method: 'PATCH',
+      body: JSON.stringify({ sha: commit.sha, force: false }),
+    });
+    const image = 'https://raw.githubusercontent.com/' + owner + '/' + repo + '/media/' + filePath.split('/').map(encodeURIComponent).join('/');
+    return json({ image });
+  } catch (error) {
+    console.error('GitHub image upload:', String(error?.message || error).slice(0, 220));
+    return json({ error: 'GitHub no pudo guardar la imagen. ' + String(error?.message || error).slice(0, 180) }, 502);
   }
-  return json({ image: result.url });
 }
 
-
-async function adminBackupImageKitToGithub(env, body) {
+async function adminMigrateImageKitToGithub(env, body) {
   if (!env.IMAGEKIT_PRIVATE_KEY) return json({ error: 'Configura IMAGEKIT_PRIVATE_KEY en los secretos de Cloudflare.' }, 503);
   if (!env.GITHUB_TOKEN) return json({ error: 'Falta el secreto GITHUB_TOKEN en Cloudflare. Crea un token de GitHub con permiso Contents: Read and write para esteban456/Latiendadealex.' }, 503);
 
+  if (!env.DB) return json({ error: 'Falta vincular la base de datos D1 para actualizar las imágenes del catálogo.' }, 503);
   const rootFolder = '/' + String(env.IMAGEKIT_FOLDER || '/Latiendadealex').replace(/^\/+|\/+$/g, '');
   const requestedFolder = String(body.folderPath || rootFolder).replace(/\/+/g, '/').replace(/\/$/, '') || '/';
   if (requestedFolder !== rootFolder && !requestedFolder.startsWith(rootFolder + '/')) {
@@ -1844,7 +1891,7 @@ async function adminBackupImageKitToGithub(env, body) {
   let ref;
   let currentCommit;
   try {
-    ref = await gh('/repos/' + owner + '/' + repo + '/git/ref/heads/main');
+    ref = await getOrCreateGitHubMediaRef(gh, owner, repo);
     currentCommit = await gh('/repos/' + owner + '/' + repo + '/git/commits/' + ref.object.sha);
   } catch (error) {
     return json({ error: 'No se pudo acceder al repositorio de GitHub. ' + String(error?.message || error) }, 502);
@@ -1852,6 +1899,7 @@ async function adminBackupImageKitToGithub(env, body) {
 
   const skipped = [];
   const entries = [];
+  const migratedFiles = [];
   const bytesToBase64 = (bytes) => {
     let binary = '';
     const chunkSize = 0x8000;
@@ -1883,12 +1931,15 @@ async function adminBackupImageKitToGithub(env, body) {
       else if (relative === rootRelative) relative = name;
       relative = relative.split('/').filter((part) => part && part !== '.' && part !== '..').map(safeSegment).join('/');
       if (!relative) relative = name;
-      const targetPath = 'backups/imagekit/' + relative;
+      const targetPath = 'media/imagekit/' + relative;
       const blob = await gh('/repos/' + owner + '/' + repo + '/git/blobs', {
         method: 'POST',
         body: JSON.stringify({ content: bytesToBase64(bytes), encoding: 'base64' }),
       });
       entries.push({ path: targetPath, mode: '100644', type: 'blob', sha: blob.sha });
+      const sourceUrl = String(file.url || '');
+      const githubUrl = 'https://raw.githubusercontent.com/' + owner + '/' + repo + '/media/' + targetPath.split('/').map(encodeURIComponent).join('/');
+      migratedFiles.push({ sourceUrl, githubUrl, targetPath });
     } catch (error) {
       skipped.push({ name, reason: String(error?.message || error).slice(0, 180) });
     }
@@ -1914,6 +1965,21 @@ async function adminBackupImageKitToGithub(env, body) {
       return json({ error: 'No se pudo guardar la tanda en GitHub. ' + String(error?.message || error), folderPath: requestedFolder, nextSkip: skip }, 502);
     }
   }
+  let updatedProducts = 0;
+  let updatedCatalogSettings = 0;
+  const replacements = migratedFiles.filter((item) => item.sourceUrl && item.sourceUrl !== item.githubUrl);
+  if (replacements.length) {
+    const replacementSql = replacements.reduce((expression) => 'replace(' + expression + ', ?, ?)', 'data');
+    const whereSql = replacements.map(() => 'instr(data, ?) > 0').join(' OR ');
+    const replacementArgs = replacements.flatMap((item) => [item.sourceUrl, item.githubUrl]);
+    const sourceArgs = replacements.map((item) => item.sourceUrl);
+    const results = await env.DB.batch([
+      env.DB.prepare('UPDATE products SET data = ' + replacementSql + ' WHERE ' + whereSql).bind(...replacementArgs, ...sourceArgs),
+      env.DB.prepare('UPDATE catalog_meta SET data = ' + replacementSql + ' WHERE ' + whereSql).bind(...replacementArgs, ...sourceArgs),
+    ]);
+    updatedProducts = Number(results[0]?.meta?.changes || 0);
+    updatedCatalogSettings = Number(results[1]?.meta?.changes || 0);
+  }
   return json({
     ok: true,
     rootFolder,
@@ -1922,6 +1988,8 @@ async function adminBackupImageKitToGithub(env, body) {
     folderDone: files.length < batchSize,
     childFolders,
     processed: entries.length,
+    updatedProducts,
+    updatedCatalogSettings,
     skipped,
     commit: commitSha,
   });
