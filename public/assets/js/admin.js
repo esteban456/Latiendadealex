@@ -950,7 +950,7 @@ $('#delete-all-products')?.addEventListener('click', async () => {
 });
 
 $('#delete-all-images')?.addEventListener('click', async () => {
-  if (!confirm('Se eliminarán de forma permanente todas las imágenes de la carpeta de la tienda en ImageKit y se quitarán las fotos de todos los productos. Esta acción no se puede deshacer. ¿Continuar?')) return;
+  if (!confirm('Se eliminarán de forma permanente las imágenes de GitHub y las imágenes antiguas de ImageKit, y se quitarán las fotos de todos los productos. Esta acción no se puede deshacer. ¿Continuar?')) return;
   if (!confirm('Confirmación final: ¿borrar todas las imágenes de la tienda y vaciar sus galerías?')) return;
   const button = $('#delete-all-images');
   button.disabled = true;
@@ -961,8 +961,8 @@ $('#delete-all-images')?.addEventListener('click', async () => {
     while (!done && attempts < 1000) {
       attempts += 1;
       notice(deletedImages
-        ? `Eliminando imágenes de ImageKit… ${deletedImages.toLocaleString('es-CO')} borradas.`
-        : 'Conectando con ImageKit…');
+        ? `Eliminando imágenes de GitHub/ImageKit… ${deletedImages.toLocaleString('es-CO')} borradas.`
+        : 'Conectando con los repositorios de imágenes…');
       const result = await request('/api/admin/products/images/all', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },

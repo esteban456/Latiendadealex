@@ -1593,39 +1593,64 @@ async function deleteReplacedImageKitFiles(env, imageUrls) {
 
 async function adminDeleteAllImages(env) {
   if (!env.DB) return json({ error: 'Falta vincular la base de datos del catálogo.' }, 503);
-  if (!env.IMAGEKIT_PRIVATE_KEY) return json({ error: 'Configura IMAGEKIT_PRIVATE_KEY en los secretos de Cloudflare.' }, 503);
+  if (!env.GITHUB_TOKEN) return json({ error: 'Falta el secreto GITHUB_TOKEN para borrar las imágenes del repositorio.' }, 503);
 
-  const folder = `/${String(env.IMAGEKIT_FOLDER || '/Latiendadealex').replace(/^\/+|\/+$/g, '')}`;
-  const authorization = `Basic ${btoa(`${env.IMAGEKIT_PRIVATE_KEY}:`)}`;
-  const listUrl = new URL('https://api.imagekit.io/v1/files');
-  listUrl.searchParams.set('type', 'file');
-  listUrl.searchParams.set('fileType', 'image');
-  listUrl.searchParams.set('path', `${folder}/`);
-  listUrl.searchParams.set('limit', '100');
-  listUrl.searchParams.set('skip', '0');
-
-  const listResponse = await fetch(listUrl, { headers: { Authorization: authorization } });
-  const assets = await listResponse.json().catch(() => []);
-  if (!listResponse.ok || !Array.isArray(assets)) {
-    return json({ error: assets?.message || 'ImageKit no permitió consultar la carpeta de imágenes.' }, 502);
-  }
-  const fileIds = [...new Set(assets.filter((asset) => asset?.type === 'file' && asset.fileType === 'image' && asset.fileId).map((asset) => asset.fileId))];
-
-  if (fileIds.length) {
-    const deleteResponse = await fetch('https://api.imagekit.io/v1/files/batch/deleteByFileIds', {
-      method: 'POST',
-      headers: { Authorization: authorization, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileIds }),
-    });
-    const result = await deleteResponse.json().catch(() => ({}));
-    const deletedIds = new Set(result.successfullyDeletedFileIds || []);
-    if (!deleteResponse.ok || (result.errors || []).length || deletedIds.size !== fileIds.length) {
-      return json({
-        error: `ImageKit reportó un lote parcial. ${result.errors?.[0]?.error || result.message || `Solo pudo borrar ${deletedIds.size} de ${fileIds.length} imágenes`}. Pulsa de nuevo el botón para continuar.`,
-        deletedImages: deletedIds.size,
-      }, 502);
+  if (env.IMAGEKIT_PRIVATE_KEY) {
+    const folder = `/${String(env.IMAGEKIT_FOLDER || '/Latiendadealex').replace(/^\/+|\/+$/g, '')}`;
+    const authorization = `Basic ${btoa(`${env.IMAGEKIT_PRIVATE_KEY}:`)}`;
+    const listUrl = new URL('https://api.imagekit.io/v1/files');
+    listUrl.searchParams.set('type', 'file');
+    listUrl.searchParams.set('fileType', 'image');
+    listUrl.searchParams.set('path', `${folder}/`);
+    listUrl.searchParams.set('limit', '100');
+    listUrl.searchParams.set('skip', '0');
+    const listResponse = await fetch(listUrl, { headers: { Authorization: authorization } });
+    const assets = await listResponse.json().catch(() => []);
+    if (!listResponse.ok || !Array.isArray(assets)) return json({ error: assets?.message || 'ImageKit no permitió consultar la carpeta anterior.' }, 502);
+    const fileIds = [...new Set(assets.filter((asset) => asset?.type === 'file' && asset.fileType === 'image' && asset.fileId).map((asset) => asset.fileId))];
+    if (fileIds.length) {
+      const deleteResponse = await fetch('https://api.imagekit.io/v1/files/batch/deleteByFileIds', {
+        method: 'POST',
+        headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileIds }),
+      });
+      const result = await deleteResponse.json().catch(() => ({}));
+      const deletedIds = new Set(result.successfullyDeletedFileIds || []);
+      if (!deleteResponse.ok || (result.errors || []).length || deletedIds.size !== fileIds.length) {
+        return json({ error: result.errors?.[0]?.error || result.message || 'ImageKit no pudo borrar todas las imágenes anteriores.', deletedImages: deletedIds.size }, 502);
+      }
+      return json({ ok: true, done: false, deletedImages: deletedIds.size, source: 'imagekit' });
     }
-    return json({ ok: true, done: false, deletedImages: deletedIds.size });
+  }
+
+  const owner = 'esteban456';
+  const repo = 'Latiendadealex';
+  const headers = { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + env.GITHUB_TOKEN, 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
+  const gh = async (path, options = {}) => {
+    const response = await fetch('https://api.github.com' + path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error('GitHub HTTP ' + response.status + ': ' + String(data.message || 'Error de GitHub').slice(0, 180));
+    return data;
+  };
+  let mediaRef = null;
+  try { mediaRef = await gh('/repos/' + owner + '/' + repo + '/git/ref/heads/media'); }
+  catch (error) { if (!String(error?.message || error).includes('HTTP 404')) return json({ error: 'No se pudo consultar el repositorio de imágenes. ' + String(error?.message || error) }, 502); }
+  if (mediaRef) {
+    const current = await gh('/repos/' + owner + '/' + repo + '/git/commits/' + mediaRef.object.sha);
+    const treeResult = await gh('/repos/' + owner + '/' + repo + '/git/trees/' + current.tree.sha + '?recursive=1');
+    if (treeResult.truncated) return json({ error: 'El árbol de GitHub es demasiado grande para borrar de una sola vez.' }, 413);
+    const imagePaths = (treeResult.tree || []).filter((item) => item.type === 'blob' && item.path.startsWith('media/'));
+    if (imagePaths.length) {
+      const tree = await gh('/repos/' + owner + '/' + repo + '/git/trees', {
+        method: 'POST',
+        body: JSON.stringify({ base_tree: current.tree.sha, tree: imagePaths.map((item) => ({ path: item.path, mode: '100644', type: 'blob', sha: null })) }),
+      });
+      const commit = await gh('/repos/' + owner + '/' + repo + '/git/commits', {
+        method: 'POST',
+        body: JSON.stringify({ message: 'Remove store image files', tree: tree.sha, parents: [mediaRef.object.sha] }),
+      });
+      await gh('/repos/' + owner + '/' + repo + '/git/refs/heads/media', { method: 'PATCH', body: JSON.stringify({ sha: commit.sha, force: false }) });
+    }
   }
 
   const rows = (await env.DB.prepare('SELECT id, data FROM products').all()).results || [];
@@ -1644,7 +1669,6 @@ async function adminDeleteAllImages(env) {
   await refreshCatalogMeta(env.DB);
   return json({ ok: true, done: true, deletedImages: 0, productsUpdated: updates.length });
 }
-
 function normalizeCategoryImageKey(value) { return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''); }
 
 async function adminSaveBannerImage(env, body) {
@@ -1653,10 +1677,13 @@ async function adminSaveBannerImage(env, body) {
   let image = '';
   try {
     const parsed = new URL(String(body.image || ''));
-    const endpoint = new URL(String(env.IMAGEKIT_URL_ENDPOINT || 'https://ik.imagekit.io/eayqxn9lnz'));
-    if (parsed.protocol !== 'https:' || parsed.origin !== endpoint.origin) throw new Error();
+    const imageKitEndpoint = new URL(String(env.IMAGEKIT_URL_ENDPOINT || 'https://ik.imagekit.io/eayqxn9lnz'));
+    const isImageKit = parsed.protocol === 'https:' && parsed.origin === imageKitEndpoint.origin;
+    const isGithubMedia = parsed.protocol === 'https:' && parsed.origin === 'https://raw.githubusercontent.com'
+      && parsed.pathname.startsWith('/esteban456/Latiendadealex/media/');
+    if (!isImageKit && !isGithubMedia) throw new Error();
     image = parsed.href;
-  } catch { return json({ error: 'La imagen debe haberse subido a ImageKit correctamente.' }, 400); }
+  } catch { return json({ error: 'La imagen debe venir de ImageKit durante la migración o del repositorio de medios de GitHub.' }, 400); }
   const row = await db.prepare("SELECT data FROM catalog_meta WHERE id = 'catalog'").first();
   let catalog = {};
   try { catalog = row?.data ? JSON.parse(row.data) : {}; } catch { catalog = {}; }
