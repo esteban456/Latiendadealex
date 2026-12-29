@@ -1409,6 +1409,15 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
 
 
 const githubImageBackupButton = $('#github-image-backup');
+const githubImageBackupPauseButton = $('#github-image-backup-pause');
+let githubMigrationPauseRequested = false;
+githubImageBackupPauseButton?.addEventListener('click', () => {
+  if (!githubImageBackupButton?.disabled) return;
+  githubMigrationPauseRequested = true;
+  githubImageBackupPauseButton.disabled = true;
+  githubImageBackupPauseButton.textContent = 'Pausando…';
+  notice('Pausa solicitada. Se guardará el avance al terminar la tanda actual.', 'success');
+});
 const githubBackupStateKey = 'alx.imagekit.github.migration.v1';
 githubImageBackupButton?.addEventListener('click', async () => {
   if (!githubImageBackupButton || githubImageBackupButton.disabled) return;
@@ -1424,11 +1433,13 @@ githubImageBackupButton?.addEventListener('click', async () => {
     backup = null;
   }
   if (!backup || !Array.isArray(backup.folders) || !backup.folders.length) backup = { folders: [''], index: 0, skip: 0, copied: 0, updatedProducts: 0, updatedCatalogSettings: 0, skipped: [] };
+  githubMigrationPauseRequested = false;
   githubImageBackupButton.disabled = true;
+  if (githubImageBackupPauseButton) { githubImageBackupPauseButton.disabled = false; githubImageBackupPauseButton.textContent = 'Pausar migración'; }
   const originalText = githubImageBackupButton.textContent;
   githubImageBackupButton.textContent = 'Migrando imágenes…';
   try {
-    while (backup.index < backup.folders.length) {
+    while (backup.index < backup.folders.length && !githubMigrationPauseRequested) {
       const folderPath = backup.folders[backup.index];
       const result = await request('/api/admin/images/github-migrate', {
         method: 'POST',
@@ -1453,6 +1464,11 @@ githubImageBackupButton?.addEventListener('click', async () => {
       notice('Migración en curso: ' + backup.copied.toLocaleString('es-CO') + ' imágenes migradas. Carpeta ' + Math.min(backup.index + 1, backup.folders.length) + ' de ' + backup.folders.length + '.', 'success');
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
+    if (backup.index < backup.folders.length) {
+      localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
+      notice('Migración pausada. El avance quedó guardado. Pulsa “Pasar imágenes de ImageKit a GitHub” para continuar.', 'success');
+      return;
+    }
     backup.completed = true;
     localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
     const skippedCount = backup.skipped.length;
@@ -1468,5 +1484,6 @@ githubImageBackupButton?.addEventListener('click', async () => {
   } finally {
     githubImageBackupButton.disabled = false;
     githubImageBackupButton.textContent = originalText;
+    if (githubImageBackupPauseButton) { githubImageBackupPauseButton.disabled = true; githubImageBackupPauseButton.textContent = 'Pausar migración'; }
   }
 });
