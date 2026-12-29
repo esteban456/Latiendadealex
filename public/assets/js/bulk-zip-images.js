@@ -402,7 +402,7 @@
     if (!image?.size) throw new Error('La imagen preparada quedó vacía.');
     const extension = isPrepared
       ? 'webp'
-      : (String(originalName || image.name || '').match(/\\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() || 'img');
+      : (String(originalName || image.name || '').match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() || 'img');
     const safeExtension = /^[a-z0-9]{1,8}$/.test(extension) ? extension : 'img';
     const safeSku = safeSkuFileName(sku);
     const suffix = Math.max(1, Number(imageIndex) || 1);
