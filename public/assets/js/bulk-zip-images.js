@@ -384,7 +384,17 @@
     return dataUrl;
   }
 
-  async function uploadDirectToImageKit(imageSource, auth, originalName = '') {
+  function safeSkuFileName(value) {
+    return String(value || '')
+      .normalize('NFKD')
+      .replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^[._-]+|[._-]+$/g, '')
+      .slice(0, 80) || 'producto';
+  }
+
+  async function uploadDirectToImageKit(imageSource, auth, originalName = '', sku = '', imageIndex = 1) {
     const isPrepared = typeof imageSource === 'string';
     const image = isPrepared
       ? await fetch(imageSource).then((response) => response.blob())
@@ -392,9 +402,11 @@
     if (!image?.size) throw new Error('La imagen preparada quedó vacía.');
     const extension = isPrepared
       ? 'webp'
-      : (String(originalName || image.name || '').match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() || 'img');
+      : (String(originalName || image.name || '').match(/\\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() || 'img');
     const safeExtension = /^[a-z0-9]{1,8}$/.test(extension) ? extension : 'img';
-    const fileName = 'producto-' + crypto.randomUUID() + '.' + safeExtension;
+    const safeSku = safeSkuFileName(sku);
+    const suffix = Math.max(1, Number(imageIndex) || 1);
+    const fileName = safeSku + (suffix > 1 ? '-' + suffix : '') + '.' + safeExtension;
     const form = new FormData();
     form.set('file', image, fileName);
     form.set('fileName', fileName);
@@ -418,7 +430,7 @@
       const imageUrl = originalUrl && !isPrepared
         ? originalUrl + (originalUrl.includes('?') ? '&' : '?') + 'tr=f-webp'
         : originalUrl;
-      return { image: imageUrl, fileId: data.fileId || '' };
+      return { image: imageUrl, fileId: data.fileId || '', fileName: data.name || fileName };
     } finally {
       clearTimeout(timer);
     }
@@ -486,11 +498,15 @@
           }
           row.status = 'uploading';
           renderRow(row);
-          const uploaded = await uploadDirectToImageKit(uploadSource, uploadAuth[authIndex++], sourceFile.name);
+          const imageIndex = state.allRows.filter((candidate) => candidate.product?.id === row.product?.id).indexOf(row) + 1;
+          const uploadSku = row.product?.sku || row.code || row.product?.id || '';
+          const uploaded = await uploadDirectToImageKit(uploadSource, uploadAuth[authIndex++], sourceFile.name, uploadSku, imageIndex);
           row.uploadedUrl = uploaded.image;
+          row.uploadedFileName = uploaded.fileName || '';
           row.fileId = uploaded.fileId || '';
           row.url = uploaded.image;
           row.status = 'uploaded';
+          row.message = 'Guardada en ImageKit como ' + (uploaded.fileName || 'archivo con SKU') + '.';
           // La lista se reconstruye en el orden del ZIP al terminar las subidas.
         } catch (error) {
           row.url = PREVIEW_PLACEHOLDER;
