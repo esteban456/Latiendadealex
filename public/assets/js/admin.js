@@ -1444,7 +1444,8 @@ githubImageBackupButton?.addEventListener('click', async () => {
     localStorage.removeItem(githubBackupStateKey);
     backup = null;
   }
-  if (!backup || !Array.isArray(backup.folders) || !backup.folders.length) backup = { folders: [''], index: 0, skip: 0, copied: 0, updatedProducts: 0, updatedCatalogSettings: 0, skipped: [] };
+  if (!backup || !Array.isArray(backup.folders) || !backup.folders.length) backup = { folders: [''], index: 0, skip: 0, folderScanPath: '', folderScanOffset: 0, copied: 0, updatedProducts: 0, updatedCatalogSettings: 0, skipped: [] };
+  if (!backup.folderScanPath) { backup.folderScanPath = ''; backup.folderScanOffset = 0; }
   githubMigrationPauseRequested = false;
   githubImageBackupButton.disabled = true;
   if (githubImageBackupPauseButton) { githubImageBackupPauseButton.disabled = false; githubImageBackupPauseButton.textContent = 'Pausar migración'; }
@@ -1452,7 +1453,27 @@ githubImageBackupButton?.addEventListener('click', async () => {
   githubImageBackupButton.textContent = 'Migrando imágenes…';
   setGithubMigrationStatus('Conectando con ImageKit y GitHub…', 'success');
   try {
-    while (backup.index < backup.folders.length && !githubMigrationPauseRequested) {
+    while ((backup.folderScanPath || backup.index < backup.folders.length) && !githubMigrationPauseRequested) {
+      if (backup.folderScanPath) {
+        const result = await request('/api/admin/images/github-migrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ folderPath: backup.folderScanPath, listFoldersOnly: true, folderSkip: backup.folderScanOffset, csrf: state.csrf }),
+        });
+        for (const child of result.childFolders || []) {
+          if (!backup.folders.includes(child)) backup.folders.push(child);
+        }
+        if (result.folderScanDone) {
+          backup.folderScanPath = '';
+          backup.folderScanOffset = 0;
+        } else {
+          backup.folderScanOffset = Number(result.nextFolderOffset || backup.folderScanOffset);
+        }
+        localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
+        setGithubMigrationStatus('Buscando subcarpetas… ' + backup.folders.length.toLocaleString('es-CO') + ' carpetas en cola.', 'success');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        continue;
+      }
       const folderPath = backup.folders[backup.index];
       const result = await request('/api/admin/images/github-migrate', {
         method: 'POST',
@@ -1462,6 +1483,10 @@ githubImageBackupButton?.addEventListener('click', async () => {
       if (!folderPath && result.rootFolder) backup.folders[backup.index] = result.rootFolder;
       for (const child of result.childFolders || []) {
         if (!backup.folders.includes(child)) backup.folders.push(child);
+      }
+      if (result.folderScanDone === false) {
+        backup.folderScanPath = result.rootFolder || folderPath;
+        backup.folderScanOffset = Number(result.nextFolderOffset || 0);
       }
       backup.copied += Number(result.processed || 0);
       backup.updatedProducts += Number(result.updatedProducts || 0);
@@ -1477,7 +1502,7 @@ githubImageBackupButton?.addEventListener('click', async () => {
       setGithubMigrationStatus('Migración en curso: ' + backup.copied.toLocaleString('es-CO') + ' imágenes migradas. Carpeta ' + Math.min(backup.index + 1, backup.folders.length) + ' de ' + backup.folders.length + '.', 'success');
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    if (backup.index < backup.folders.length) {
+    if (backup.index < backup.folders.length || backup.folderScanPath) {
       localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
       setGithubMigrationStatus('Migración pausada. El avance quedó guardado. Pulsa “Pasar imágenes de ImageKit a GitHub” para continuar.', 'success');
       return;

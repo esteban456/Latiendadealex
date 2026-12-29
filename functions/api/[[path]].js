@@ -1862,7 +1862,8 @@ async function adminMigrateImageKitToGithub(env, body) {
     return json({ error: 'La carpeta debe estar dentro de la carpeta configurada de ImageKit.' }, 400);
   }
   const skip = Math.max(0, Math.floor(Number(body.skip) || 0));
-  const batchSize = 3;
+  const batchSize = 2;
+  const folderPageSize = 100;
   const maxFileBytes = 8 * 1024 * 1024;
   const imageKitAuth = 'Basic ' + btoa(env.IMAGEKIT_PRIVATE_KEY + ':');
   const imageKitList = async (type, limit, offset) => {
@@ -1879,23 +1880,37 @@ async function adminMigrateImageKitToGithub(env, body) {
     }
     return data;
   };
-  let files;
-  try { files = await imageKitList('file', batchSize, skip); }
-  catch (error) { return json({ error: String(error?.message || error) }, 502); }
-  let childFolders = [];
-  if (skip === 0) {
+  const folderSkip = Math.max(0, Math.floor(Number(body.folderSkip) || 0));
+  const mapChildFolders = (folders) => folders.map((folder) => {
+    const path = String(folder.folderPath || '');
+    if (path) return path.replace(/\/+/g, '/').replace(/\/$/, '');
+    return requestedFolder.replace(/\/$/, '') + '/' + String(folder.name || '').replace(/^\/+|\/+$/g, '');
+  }).filter((path) => path && path !== requestedFolder && path.startsWith(rootFolder + '/'));
+  if (body.listFoldersOnly === true) {
     try {
-      const folders = await imageKitList('folder', 1000, 0);
-      childFolders = folders.map((folder) => {
-        const path = String(folder.folderPath || '');
-        if (path) return path.replace(/\/+/g, '/').replace(/\/$/, '');
-        return requestedFolder.replace(/\/$/, '') + '/' + String(folder.name || '').replace(/^\/+|\/+$/g, '');
-      }).filter((path) => path && path !== requestedFolder && path.startsWith(rootFolder + '/'));
+      const folders = await imageKitList('folder', folderPageSize, folderSkip);
+      return json({ ok: true, rootFolder, folderPath: requestedFolder, childFolders: mapChildFolders(folders), folderScanDone: folders.length < folderPageSize, nextFolderOffset: folderSkip + folders.length });
     } catch (error) {
       return json({ error: 'No se pudieron listar las subcarpetas de ImageKit. ' + String(error?.message || error) }, 502);
     }
   }
-  if (!files.length) return json({ ok: true, rootFolder, folderPath: requestedFolder, nextSkip: skip, folderDone: true, childFolders, processed: 0, skipped: [], message: 'No quedan imágenes en esta carpeta.' });
+  let files;
+  try { files = await imageKitList('file', batchSize, skip); }
+  catch (error) { return json({ error: String(error?.message || error) }, 502); }
+  let childFolders = [];
+  let folderScanDone = true;
+  let nextFolderOffset = 0;
+  if (skip === 0) {
+    try {
+      const folders = await imageKitList('folder', folderPageSize, 0);
+      childFolders = mapChildFolders(folders);
+      folderScanDone = folders.length < folderPageSize;
+      nextFolderOffset = folders.length;
+    } catch (error) {
+      return json({ error: 'No se pudieron listar las subcarpetas de ImageKit. ' + String(error?.message || error) }, 502);
+    }
+  }
+  if (!files.length) return json({ ok: true, rootFolder, folderPath: requestedFolder, nextSkip: skip, folderDone: true, childFolders, folderScanDone, nextFolderOffset, processed: 0, skipped: [], message: 'No quedan imágenes en esta carpeta.' });
 
   const ghApi = 'https://api.github.com';
   const owner = 'esteban456';
@@ -2014,6 +2029,8 @@ async function adminMigrateImageKitToGithub(env, body) {
     nextSkip: skip + files.length,
     folderDone: files.length < batchSize,
     childFolders,
+    folderScanDone,
+    nextFolderOffset,
     processed: entries.length,
     updatedProducts,
     updatedCatalogSettings,
