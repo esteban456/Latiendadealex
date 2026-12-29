@@ -100,8 +100,13 @@ function notice(message, kind = '') {
 
 async function request(path, options = {}) {
   const response = await fetch(path, { credentials: 'same-origin', ...options });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Ocurrió un error. Intenta de nuevo.');
+  const raw = await response.text().catch(() => '');
+  let data = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
+  if (!response.ok) {
+    const excerpt = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+    throw new Error('HTTP ' + response.status + ': ' + String(data.error || excerpt || 'El servidor no devolvió detalles del error.'));
+  }
   return data;
 }
 
