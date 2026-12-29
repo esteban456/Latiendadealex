@@ -1410,13 +1410,20 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
 
 const githubImageBackupButton = $('#github-image-backup');
 const githubImageBackupPauseButton = $('#github-image-backup-pause');
+const githubMigrationStatus = $('#github-migration-status');
+function setGithubMigrationStatus(message, kind = '') {
+  if (!githubMigrationStatus) return;
+  githubMigrationStatus.textContent = message || '';
+  githubMigrationStatus.className = 'notice ' + kind;
+  githubMigrationStatus.hidden = !message;
+}
 let githubMigrationPauseRequested = false;
 githubImageBackupPauseButton?.addEventListener('click', () => {
   if (!githubImageBackupButton?.disabled) return;
   githubMigrationPauseRequested = true;
   githubImageBackupPauseButton.disabled = true;
   githubImageBackupPauseButton.textContent = 'Pausando…';
-  notice('Pausa solicitada. Se guardará el avance al terminar la tanda actual.', 'success');
+  setGithubMigrationStatus('Pausa solicitada. Se guardará el avance al terminar la tanda actual.', 'success');
 });
 const githubBackupStateKey = 'alx.imagekit.github.migration.v1';
 githubImageBackupButton?.addEventListener('click', async () => {
@@ -1438,6 +1445,7 @@ githubImageBackupButton?.addEventListener('click', async () => {
   if (githubImageBackupPauseButton) { githubImageBackupPauseButton.disabled = false; githubImageBackupPauseButton.textContent = 'Pausar migración'; }
   const originalText = githubImageBackupButton.textContent;
   githubImageBackupButton.textContent = 'Migrando imágenes…';
+  setGithubMigrationStatus('Conectando con ImageKit y GitHub…', 'success');
   try {
     while (backup.index < backup.folders.length && !githubMigrationPauseRequested) {
       const folderPath = backup.folders[backup.index];
@@ -1461,26 +1469,26 @@ githubImageBackupButton?.addEventListener('click', async () => {
         backup.skip = Number(result.nextSkip || 0);
       }
       localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
-      notice('Migración en curso: ' + backup.copied.toLocaleString('es-CO') + ' imágenes migradas. Carpeta ' + Math.min(backup.index + 1, backup.folders.length) + ' de ' + backup.folders.length + '.', 'success');
+      setGithubMigrationStatus('Migración en curso: ' + backup.copied.toLocaleString('es-CO') + ' imágenes migradas. Carpeta ' + Math.min(backup.index + 1, backup.folders.length) + ' de ' + backup.folders.length + '.', 'success');
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     if (backup.index < backup.folders.length) {
       localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
-      notice('Migración pausada. El avance quedó guardado. Pulsa “Pasar imágenes de ImageKit a GitHub” para continuar.', 'success');
+      setGithubMigrationStatus('Migración pausada. El avance quedó guardado. Pulsa “Pasar imágenes de ImageKit a GitHub” para continuar.', 'success');
       return;
     }
     backup.completed = true;
     localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
     const skippedCount = backup.skipped.length;
     const skippedNames = backup.skipped.slice(0, 4).map((item) => item.name + ' (' + item.reason + ')').join(' · ');
-    notice(
+    setGithubMigrationStatus(
       'Migración terminada: ' + backup.copied.toLocaleString('es-CO') + ' imágenes pasadas a GitHub. Enlaces actualizados en ' + backup.updatedProducts.toLocaleString('es-CO') + ' productos y ' + backup.updatedCatalogSettings.toLocaleString('es-CO') + ' ajustes.' +
       (skippedCount ? ' No se pudieron migrar ' + skippedCount.toLocaleString('es-CO') + ' imágenes. ' + skippedNames : ''),
       skippedCount ? 'error' : 'success',
     );
   } catch (error) {
     localStorage.setItem(githubBackupStateKey, JSON.stringify(backup));
-    notice(error.message + ' El avance quedó guardado para continuar al volver a pulsar el botón.', 'error');
+    setGithubMigrationStatus(error.message + ' El avance quedó guardado. Corrige el problema y pulsa el botón para reintentar.', 'error');
   } finally {
     githubImageBackupButton.disabled = false;
     githubImageBackupButton.textContent = originalText;
