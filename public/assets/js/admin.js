@@ -1330,6 +1330,7 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
   const closeButton = $('#pricing-recalc-close');
   const cancelButton = $('#pricing-recalc-cancel');
   const fileInput = $('#pricing-recalc-file');
+  const allPreviewButton = $('#pricing-preview-all');
   function pricingNotice(message, kind = '') {
     noticeNode.textContent = message || '';
     noticeNode.className = 'notice ' + kind;
@@ -1426,9 +1427,31 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
   $('#recalculate-prices-open').addEventListener('click', () => {
     modal.hidden = false;
     document.body.classList.add('modal-open');
+    if (fileInput?.files?.[0]) loadPreview();
+    else {
+      preview = null;
+      selectedSkus = null;
+      $('#pricing-preview-content').hidden = true;
+      startButton.disabled = true;
+      startButton.textContent = 'Preparar vista previa';
+      pricingNotice('Elige un Excel para limitar el recálculo a esos SKU, o prepara la vista previa de todo el catálogo.');
+    }
+  });
+  allPreviewButton?.addEventListener('click', () => {
+    if (fileInput) fileInput.value = '';
     loadPreview();
   });
-  fileInput?.addEventListener('change', () => loadPreview());
+  fileInput?.addEventListener('change', () => {
+    if (fileInput.files?.[0]) loadPreview();
+    else {
+      preview = null;
+      selectedSkus = null;
+      $('#pricing-preview-content').hidden = true;
+      startButton.disabled = true;
+      startButton.textContent = 'Preparar vista previa';
+      pricingNotice('Sin archivo seleccionado. Si quieres recalcular todo, pulsa “Preparar vista previa de todo el catálogo”.');
+    }
+  });
   closeButton.addEventListener('click', closeModal);
   cancelButton.addEventListener('click', closeModal);
   modal.addEventListener('click', (event) => { if (event.target === modal) closeModal(); });
