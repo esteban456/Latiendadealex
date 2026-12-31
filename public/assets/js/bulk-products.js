@@ -99,7 +99,7 @@
     const price = number(pick(record, aliases.price));
     const creditPrice = number(pick(record, aliases.creditPrice));
     const creditInstallments = Object.entries(record).flatMap(([header, value]) => {
-      const match = normalize(header).match(/^(\\d+)\\s*cuotas?$/);
+      const match = normalize(header).match(/^(\d+)\s*cuotas?$/);
       const amount = number(value);
       return match && amount > 0 ? [{ count: Number(match[1]), amount }] : [];
     }).filter((item) => item.count >= 1 && item.count <= 60).slice(0, 24);
