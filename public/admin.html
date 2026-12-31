@@ -339,7 +339,56 @@
     .category-image-preview-box img[hidden], .category-image-preview-box span[hidden] { display:none; }
     html[data-theme="dark"] .category-image-preview-box img { background:#282c32; }
   </style>
-  </head>
+  
+    <style id="admin-design-refresh">
+      body:has(.admin-layout) { font-family:"Segoe UI Variable","Inter","Aptos",system-ui,-apple-system,sans-serif; letter-spacing:-.01em; }
+      body:has(.admin-layout) .admin-main { max-width:1480px; }
+      body:has(.admin-layout) .admin-page-heading { align-items:flex-end; gap:20px; margin:8px 0 24px; }
+      body:has(.admin-layout) .admin-page-heading h1 { font-size:clamp(1.8rem,3vw,2.45rem); letter-spacing:-.045em; line-height:1.08; font-weight:780; }
+      body:has(.admin-layout) .admin-page-heading p, body:has(.admin-layout) .section-title p { line-height:1.55; }
+      body:has(.admin-layout) .admin-stat { padding:18px 20px; border-radius:15px; box-shadow:0 3px 14px rgba(20,34,28,.045); }
+      body:has(.admin-layout) .product-section { padding:clamp(18px,2.2vw,30px); border-radius:20px; }
+      body:has(.admin-layout) .section-title { margin-bottom:18px; }
+      body:has(.admin-layout) .section-title h2 { margin:5px 0 4px; font-size:clamp(1.35rem,2vw,1.75rem); letter-spacing:-.035em; }
+      body:has(.admin-layout) .admin-primary-actions { border-radius:15px; gap:10px 14px; padding:18px; box-shadow:0 4px 16px rgba(20,34,28,.04); }
+      body:has(.admin-layout) .admin-primary-actions input { min-height:46px; border-radius:11px; }
+      body:has(.admin-layout) .admin-filters { border-radius:15px!important; }
+      body:has(.admin-layout) .admin-taxonomy-actions { border-radius:15px; }
+      body:has(.admin-layout) .admin-tools-disclosure { margin-top:16px; padding:0; overflow:hidden; border-radius:15px; background:var(--canvas); }
+      body:has(.admin-layout) .admin-tools-disclosure > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 18px; list-style:none; }
+      body:has(.admin-layout) .admin-tools-disclosure > summary::-webkit-details-marker { display:none; }
+      body:has(.admin-layout) .admin-tools-disclosure > summary::before { content:"＋"; display:grid; place-items:center; width:28px; height:28px; flex:0 0 28px; border-radius:9px; background:rgba(237,108,48,.11); color:var(--brand); font-size:1.12rem; }
+      body:has(.admin-layout) .admin-tools-disclosure[open] > summary::before { content:"−"; }
+      body:has(.admin-layout) .admin-tools-disclosure > summary span { flex:1; font-size:.98rem; }
+      body:has(.admin-layout) .admin-tools-disclosure > summary small { color:var(--muted); font-size:.8rem; font-weight:500; }
+      body:has(.admin-layout) .admin-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:0 12px 12px; }
+      body:has(.admin-layout) .admin-tool-group { min-width:0; padding:17px; border:1px solid var(--line); border-radius:13px; background:#fff; }
+      body:has(.admin-layout) .admin-tool-heading { display:flex; align-items:flex-start; gap:11px; margin-bottom:15px; }
+      body:has(.admin-layout) .admin-tool-icon { display:grid; place-items:center; flex:0 0 36px; width:36px; height:36px; border-radius:11px; background:#fff0e9; color:#c7522a; font-size:1.1rem; font-weight:800; }
+      body:has(.admin-layout) .admin-tool-heading h3 { margin:0; color:var(--ink); font-size:1rem; letter-spacing:-.02em; }
+      body:has(.admin-layout) .admin-tool-heading p { margin:4px 0 0; color:var(--muted); font-size:.79rem; line-height:1.45; }
+      body:has(.admin-layout) .admin-tool-actions { display:flex; align-content:flex-start; align-items:stretch; flex-wrap:wrap; gap:8px; }
+      body:has(.admin-layout) .admin-tool-actions .button { min-height:39px; padding:9px 11px; border-radius:9px; font-size:.78rem; text-align:left; }
+      body:has(.admin-layout) .admin-tool-note { display:block; margin-top:12px; color:var(--muted); line-height:1.45; }
+      body:has(.admin-layout) .table-card { border-radius:15px; overflow:hidden; }
+      body:has(.admin-layout) .table-scroll { border-radius:12px; }
+      body:has(.admin-layout) :is(input,select,textarea) { font:inherit; }
+      html[data-theme="dark"] body:has(.admin-layout) .admin-tools-disclosure { background:#151b17; }
+      html[data-theme="dark"] body:has(.admin-layout) .admin-tool-group { background:#1a211d; border-color:#344039; }
+      html[data-theme="dark"] body:has(.admin-layout) .admin-tool-heading h3 { color:#edf2ef; }
+      html[data-theme="dark"] body:has(.admin-layout) .admin-tool-heading p,
+      html[data-theme="dark"] body:has(.admin-layout) .admin-tool-note { color:#a5b0a9; }
+      html[data-theme="dark"] body:has(.admin-layout) .admin-tool-icon { background:#352023; color:#ff9a9f; }
+      @media(max-width:1050px) { body:has(.admin-layout) .admin-tools { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+      @media(max-width:700px) {
+        body:has(.admin-layout) .admin-tools { grid-template-columns:1fr; padding:0 9px 9px; }
+        body:has(.admin-layout) .admin-tools-disclosure > summary { flex-wrap:wrap; justify-content:flex-start; }
+        body:has(.admin-layout) .admin-tools-disclosure > summary small { flex-basis:100%; padding-left:40px; }
+        body:has(.admin-layout) .admin-tool-actions .button { flex:1 1 100%; }
+        body:has(.admin-layout) .admin-page-heading { align-items:flex-start; }
+      }
+    </style>
+</head>
   <body>
     <header class="topbar">
       <a class="brand" href="index.html"><img src="icon.png" alt="" /> LA TIENDA DE ALEX <span class="subtle">/ Admin</span></a>
@@ -420,12 +469,39 @@
         <button id="create-subcategory-open" class="button secondary" type="button">＋ Crear subcatálogo</button>
         <button id="category-images-open" class="button secondary" type="button">🖼 Cambiar imágenes de categorías</button><button id="banner-image-open" class="button secondary" type="button">🌄 Cambiar banner principal</button>
       </section>
-      <details class="admin-tools-disclosure"><summary>Más opciones para administrar productos</summary><section class="admin-tools" aria-label="Herramientas del catálogo">
-        <button id="export-csv" class="button secondary" type="button">Exportar resultados CSV</button>
-        <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button><button id="recalculate-prices-open" class="button secondary" type="button">Actualizar precios con la plantilla</button><button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button><button id="bulk-products-update-open" class="button secondary" type="button">Actualizar productos por SKU</button><button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button><button id="image-import-history-open" class="button secondary" type="button">Historial de imágenes por ZIP</button><button id="missing-images-open" class="button secondary" type="button">Ver productos sin imagen</button><button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button><button id="github-image-backup" class="button secondary" type="button">Pasar imágenes de ImageKit a GitHub</button><button id="github-image-backup-pause" class="button secondary" type="button" disabled>Pausar migración</button><button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button><small class="subtle">El borrado de imágenes también elimina de ImageKit los archivos de la carpeta de la tienda. Las imágenes nuevas se guardan en GitHub. La migración pasa las existentes y cambia sus enlaces. ImageKit se conserva hasta terminar. Requiere GITHUB_TOKEN en Cloudflare Production. Conserva IMAGEKIT_PRIVATE_KEY hasta completar la migración.</small><div id="github-migration-status" class="notice" role="status" aria-live="polite" hidden></div>
-        <button id="reclassify-categories" class="button secondary" type="button">Reparar catálogos y subcatálogos</button>
-        <button id="imagekit-settings-open" class="button secondary" type="button">ImageKit para migración</button>
-      </section></details>
+      <details class="admin-tools-disclosure">
+        <summary><span>Más herramientas del catálogo</span><small>Importación, precios, imágenes y mantenimiento</small></summary>
+        <div class="admin-tools">
+          <section class="admin-tool-group">
+            <div class="admin-tool-heading"><span class="admin-tool-icon">▤</span><div><h3>Productos y precios</h3><p>Importa, actualiza y descarga los datos del catálogo.</p></div></div>
+            <div class="admin-tool-actions">
+              <button id="bulk-products-open" class="button secondary" type="button">Importar Excel/CSV</button>
+              <button id="bulk-products-update-open" class="button secondary" type="button">Actualizar productos por SKU</button>
+              <button id="recalculate-prices-open" class="button secondary" type="button">Actualizar precios con la plantilla</button>
+              <button id="export-csv" class="button secondary" type="button">Exportar resultados CSV</button>
+              <button id="backup-json" class="button secondary" type="button">Descargar respaldo JSON</button>
+            </div>
+          </section>
+          <section class="admin-tool-group">
+            <div class="admin-tool-heading"><span class="admin-tool-icon">▧</span><div><h3>Imágenes de productos</h3><p>Sube imágenes en lote, revisa lo importado y encuentra productos pendientes.</p></div></div>
+            <div class="admin-tool-actions">
+              <button id="bulk-zip-open" class="button secondary" type="button">Importar imágenes ZIP</button>
+              <button id="image-import-history-open" class="button secondary" type="button">Historial de imágenes por ZIP</button>
+              <button id="missing-images-open" class="button secondary" type="button">Ver productos sin imagen</button>
+              <button id="imagekit-settings-open" class="button secondary" type="button">Configuración de ImageKit</button>
+            </div>
+          </section>
+          <section class="admin-tool-group">
+            <div class="admin-tool-heading"><span class="admin-tool-icon">⚙</span><div><h3>Mantenimiento</h3><p>Acciones generales del catálogo. Revisa con cuidado antes de borrar.</p></div></div>
+            <div class="admin-tool-actions">
+              <button id="reclassify-categories" class="button secondary" type="button">Reparar catálogos y subcatálogos</button>
+              <button id="delete-all-images" class="button danger" type="button">Borrar todas las imágenes</button>
+              <button id="delete-all-products" class="button danger" type="button">Borrar todos los productos</button>
+            </div>
+            <small class="admin-tool-note">Borrar todas las imágenes también elimina de ImageKit los archivos de la carpeta de la tienda.</small>
+          </section>
+        </div>
+      </details>
       <section class="table-card">
         <div id="empty-state" class="empty" hidden>No se encontraron productos.</div>
         <div class="table-scroll"><table id="product-table">
