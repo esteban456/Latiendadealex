@@ -11,8 +11,10 @@
     name: ['nombre', 'nombre producto', 'name', 'producto', 'product'],
     sku: ['referencia sku', 'referencia', 'sku', 'codigo', 'código'],
     brand: ['marca', 'brand'],
-    cost: ['costo', 'cost', 'precio costo', 'precio_costo'],
-    price: ['precio', 'price'],
+    cost: ['costo', 'cost', 'precio costo', 'precio_costo', 'precio entrada', 'precio de entrada'],
+    price: ['precio contado', 'precio de contado', 'precio', 'price'],
+    creditPrice: ['precio a credito', 'precio credito', 'precio de credito', 'precio crédito'],
+    subcategory: ['subcategoria', 'subcategoría', 'subcatalogo', 'subcatálogo', 'subcategorias', 'subcategorías'],
     discountPrice: ['precio con descuento', 'precio descuento', 'precio con descuento opcional', 'discount price'],
     category: ['categoria', 'categoría', 'categorias', 'categorías', 'category'],
     description: ['descripcion', 'descripción', 'descripcion max 500 characters', 'description', 'detalle'],
@@ -85,6 +87,8 @@
     const category = canonicalCatalogName(categoryPaths.find((path) => path.parent)?.parent || rawCategory);
     const categoryBrands = [...new Set(categoryPaths.map((path) => path.subcategory).filter(Boolean))];
     const explicitBrand = String(pick(record, aliases.brand) || '').trim();
+    const explicitSubcategory = String(pick(record, aliases.subcategory) || '').trim();
+    const subcategory = explicitSubcategory || categoryBrands[0] || explicitBrand;
     const matchedBrands = categoryBrands.filter((brand) => normalize(name).includes(normalize(brand)));
     const inferredBrand = categoryBrands.length === 1 ? categoryBrands[0] : matchedBrands.length === 1 ? matchedBrands[0] : '';
     const brand = explicitBrand || inferredBrand;
@@ -93,6 +97,12 @@
     const images = [...new Set([image, ...imageList])].slice(0, 8);
     const costValue = number(pick(record, aliases.cost));
     const price = number(pick(record, aliases.price));
+    const creditPrice = number(pick(record, aliases.creditPrice));
+    const creditInstallments = Object.entries(record).flatMap(([header, value]) => {
+      const match = normalize(header).match(/^(\\d+)\\s*cuotas?$/);
+      const amount = number(value);
+      return match && amount > 0 ? [{ count: Number(match[1]), amount }] : [];
+    }).filter((item) => item.count >= 1 && item.count <= 60).slice(0, 24);
     const discountPrice = number(pick(record, aliases.discountPrice));
     const cost = costValue > 0 ? costValue : (price > 0 ? price : null);
     const costSource = costValue > 0 ? 'Costo' : (price > 0 ? 'Precio' : '—');
@@ -108,9 +118,12 @@
     return {
       sourceRow: Number(record.__sourceRow) || 0,
       name, sku, brand,
-      cost, costSource, price, discountPrice, active, category, description,
+      cost, costSource, price, creditPrice, creditInstallments, subcategory, discountPrice, active, category, description,
       hasCost: costValue > 0,
       hasPrice: price > 0,
+      hasCreditPrice: creditPrice > 0,
+      hasCreditInstallments: creditInstallments.length > 0,
+      hasSubcategory: Boolean(subcategory),
       hasDiscountPrice: discountPrice > 0,
       hasName: Boolean(name), hasCategory: Boolean(rawCategory), hasDescription: Boolean(description), hasBrand: Boolean(explicitBrand), hasActive: activeValue !== '',
       variations, variationPrice, image: images[0] || '', images,
@@ -162,7 +175,7 @@
   }
 
   function validRow(item) {
-    if (mode === 'update') return Boolean(item.sku) && (item.hasName || item.hasCategory || item.hasDescription || item.hasBrand || item.hasCost || item.hasPrice || item.hasActive);
+    if (mode === 'update') return Boolean(item.sku) && (item.hasName || item.hasCategory || item.hasDescription || item.hasBrand || item.hasSubcategory || item.hasCost || item.hasPrice || item.hasCreditPrice || item.hasCreditInstallments || item.hasActive);
     return Boolean(item.name && item.category && (item.cost > 0 || item.price > 0 || item.discountPrice > 0));
   }
 
@@ -215,8 +228,10 @@
     $('#bulk-mode-update').setAttribute('aria-pressed', String(updating));
     $('#bulk-products-title').textContent = updating ? 'Actualizar productos existentes' : 'Importar productos nuevos';
     $('#bulk-products-help').innerHTML = updating
-      ? 'Sube Excel o CSV con la columna <code>REFERENCIA - SKU</code>. Solo se actualizarán productos encontrados por SKU; filas vacías no borran datos. Puedes incluir COSTO para recalcular contado/crédito con la plantilla, o PRECIO para cambiar el precio directamente. <strong>Las imágenes y sus vínculos de ImageKit se conservan.</strong> Los SKU que no existan se omiten.'
-      : 'Sube un Excel (.xlsx) o CSV. Columnas admitidas: <code>NOMBRE PRODUCTO, REFERENCIA - SKU, DESCRIPCION, PRECIO, PRECIO CON DESCUENTO, CATEGORIAS, COSTO, ACTIVO</code>. Los SKU que ya existen se omiten y los productos nuevos se agregan. Las imágenes son opcionales.';
+      ? 'Sube Excel o CSV con <code>REFERENCIA - SKU</code>. Puedes actualizar los precios del archivo tal cual o aplicar la plantilla automáticamente. También admite <code>SUBCATEGORIA/MARCA</code>, <code>ACTIVO</code> y columnas como <code>8 CUOTAS</code> o <code>12 CUOTAS</code> para celulares. Las imágenes y sus vínculos se conservan; los SKU que no existan se omiten.'
+      : 'Sube un Excel (.xlsx) o CSV. Columnas admitidas: <code>NOMBRE PRODUCTO, REFERENCIA - SKU, DESCRIPCION, PRECIO CONTADO, PRECIO A CREDITO, PRECIO CON DESCUENTO, CATEGORIAS, SUBCATEGORIA, MARCA, COSTO, ACTIVO</code> y cuotas. Los SKU existentes se omiten y los productos nuevos se agregan.';
+    const options = $('#bulk-update-options');
+    if (options) options.hidden = !updating;
     render();
   }
 
@@ -241,6 +256,16 @@
     } catch (error) {
       rows = []; render(); message(error.message || 'No se pudo leer el archivo.', 'error');
     }
+  });
+
+  $('#bulk-products-download-template')?.addEventListener('click', () => {
+    if (!window.XLSX) { message('No se cargó el generador de Excel. Recarga el panel e inténtalo otra vez.', 'error'); return; }
+    const headers = ['NOMBRE PRODUCTO','REFERENCIA - SKU','DESCRIPCION','PRECIO CONTADO','PRECIO A CREDITO','PRECIO CON DESCUENTO','CATEGORIAS','SUBCATEGORIA','MARCA','COSTO','ACTIVO','6 CUOTAS','8 CUOTAS','12 CUOTAS','16 CUOTAS','24 CUOTAS','32 CUOTAS','36 CUOTAS','48 CUOTAS'];
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([headers]);
+    sheet['!cols'] = headers.map((header) => ({ wch: Math.max(15, header.length + 2) }));
+    XLSX.utils.book_append_sheet(workbook, sheet, 'Productos');
+    XLSX.writeFile(workbook, 'plantilla-integracion-productos.xlsx');
   });
 
   $('#bulk-products-submit').addEventListener('click', async () => {
@@ -275,7 +300,7 @@
         const response = await fetch(updating ? '/api/admin/products/update-bulk' : '/api/admin/products/bulk', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ csrf: session.csrf, products: currentBatch, finalBatch: index === batches.length - 1 }),
+          body: JSON.stringify({ csrf: session.csrf, products: currentBatch, finalBatch: index === batches.length - 1, applyPricingTemplate: !updating || Boolean($('#bulk-update-auto-pricing')?.checked), applySubcategories: Boolean($('#bulk-update-subcategories')?.checked) }),
         });
         const rawResponse = await response.text();
         let data = {};

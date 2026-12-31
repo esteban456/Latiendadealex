@@ -429,7 +429,7 @@
       <section class="table-card">
         <div id="empty-state" class="empty" hidden>No se encontraron productos.</div>
         <div class="table-scroll"><table id="product-table">
-          <thead><tr><th>Foto</th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Acciones</th></tr></thead>
+          <thead><tr><th>Foto</th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Estado</th><th>Acciones</th></tr></thead>
           <tbody id="product-rows"></tbody>
         </table></div>
         <footer class="pagination"><span id="page-label">0 productos</span><div><button id="page-prev" class="small-button">Anterior</button><button id="page-next" class="small-button">Siguiente</button></div></footer>
@@ -454,6 +454,12 @@
         <header class="modal-heading"><h2 id="bulk-products-title">Importar productos</h2><button id="bulk-products-close" class="close" type="button" aria-label="Cerrar">×</button></header>
         <div class="form-actions" style="justify-content:flex-start"><button id="bulk-mode-add" class="button secondary" type="button" aria-pressed="true">Agregar nuevos</button><button id="bulk-mode-update" class="button secondary" type="button" aria-pressed="false">Actualizar existentes por SKU</button></div>
         <p id="bulk-products-help" class="subtle">Sube un Excel (.xlsx) o CSV. Columnas admitidas: <code>NOMBRE PRODUCTO, REFERENCIA - SKU, DESCRIPCION, PRECIO, PRECIO CON DESCUENTO, CATEGORIAS, NOMBRE VARIACION 1, OPCION VARIACION 1, NOMBRE VARIACION 2, OPCION VARIACION 2, OPCION PRECIO VARIACIÓN, ACTIVO</code>. Los productos con SKU existente se omiten sin modificarse; si una fila no tiene SKU, se compara nombre y categoría. Los duplicados del catálogo se omiten y los nuevos se agregan. Las imágenes son opcionales. Si falta Costo, PRECIO se usa como base y la plantilla calcula los valores de contado y crédito.</p>
+        <div id="bulk-update-options" class="form-actions" style="justify-content:flex-start;gap:1.25rem" hidden>
+          <label class="field" style="display:flex;align-items:center;gap:.55rem;margin:0"><input id="bulk-update-auto-pricing" type="checkbox" style="width:auto"> Aplicar automáticamente la plantilla de precios</label>
+          <label class="field" style="display:flex;align-items:center;gap:.55rem;margin:0"><input id="bulk-update-subcategories" type="checkbox" checked style="width:auto"> Leer/aplicar subcatálogos del Excel</label>
+        </div>
+        <div class="form-actions" style="justify-content:flex-start"><button id="bulk-products-download-template" class="button secondary" type="button">Descargar plantilla Excel</button></div>
+
         <div id="bulk-products-notice" class="notice" role="status" aria-live="polite" hidden></div>
         <label class="upload-label" for="bulk-products-file">Elegir archivo <input id="bulk-products-file" type="file" accept=".xlsx,.xls,.csv,text/csv" /></label>
         <p id="bulk-products-summary" class="subtle">Aún no has seleccionado un archivo.</p>
@@ -538,6 +544,12 @@
         <p class="subtle">La plantilla calcula dos precios según el costo guardado o, si no existe, según PRECIO como base: menos de $200.000 ×2; $200.000–$499.999 +35% / +40%; $500.000–$1.499.999 +30% / +40%; desde $1.500.000 +20% / +30%.</p>
         <p class="subtle">Se procesarán por lotes. Las rebajas manuales existentes conservan su porcentaje y las promociones automáticas siguen aplicándose después. Los productos sin costo usan PRECIO como base. Solo se omiten los que no tienen costo ni precio válido.</p>
         <div id="pricing-recalc-notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <div class="field">
+          <label for="pricing-recalc-file">Limitar el recálculo a los SKU de un Excel (opcional)</label>
+          <input id="pricing-recalc-file" type="file" accept=".xlsx,.xls,.csv,text/csv" />
+          <small class="subtle">Si eliges un archivo, solo se recalcularán los SKU incluidos. Sin archivo se mantiene el alcance de todo el catálogo.</small>
+        </div>
+
         <div id="pricing-preview-content" hidden>
           <div id="pricing-preview-grid" class="pricing-preview-grid"></div>
           <div id="pricing-preview-warning" class="pricing-preview-warning" hidden></div>
@@ -623,8 +635,8 @@
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261227-zip-status-clarity" defer></script>
-    <script src="assets/js/admin.js?v=20261229-github-migration-small-batches" defer></script>
-    <script src="assets/js/bulk-products.js?v=20261227-cash-credit-base" defer></script>
+    <script src="assets/js/admin.js?v=20261229-importer-controls" defer></script>
+    <script src="assets/js/bulk-products.js?v=20261229-importer-controls" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261229-restore-generated-names" defer></script>
 
       <script src="assets/js/motion.js?v=20261126-soft" defer></script>

@@ -322,7 +322,9 @@ function render(product) {
                 </div>
                 <div class="installment-picker" data-installment-wrap hidden>
                   <label for="installment-count">¿A cuántas cuotas?</label>
-                  <select id="installment-count" data-installment-count>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i === 11 ? 'selected' : ''}>${i + 1} ${i === 0 ? 'cuota' : 'cuotas'}</option>`).join('')}</select>
+                  <select id="installment-count" data-installment-count>${Array.isArray(product.creditInstallments) && product.creditInstallments.length
+                    ? product.creditInstallments.map((item, index, list) => `<option value="${Number(item.count)}" ${index === list.length - 1 ? 'selected' : ''}>${Number(item.count)} ${Number(item.count) === 1 ? 'cuota' : 'cuotas'}</option>`).join('')
+                    : Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i === 11 ? 'selected' : ''}>${i + 1} ${i === 0 ? 'cuota' : 'cuotas'}</option>`).join('')}</select>
                   <p data-installment-estimate></p>
                   <small>Valor estimado por cuota según el precio a crédito. Las condiciones finales dependen del medio de pago.</small>
                 </div>
@@ -499,7 +501,11 @@ function updatePaymentChoice() {
   const estimate = $('[data-installment-estimate]');
   if (isCredit && select && estimate) {
     const count = Number(select.value) || 12;
-    estimate.textContent = `${count} ${count === 1 ? 'cuota estimada de' : 'cuotas estimadas de'} ${money(Math.ceil(state.variant.price / count))}`;
+    const fixedInstallment = (current?.creditInstallments || []).find((item) => Number(item.count) === count);
+    const installmentAmount = Number(fixedInstallment?.amount) > 0 ? Number(fixedInstallment.amount) : Math.ceil(state.variant.price / count);
+    estimate.textContent = fixedInstallment
+      ? `${count} ${count === 1 ? 'cuota de' : 'cuotas de'} ${money(installmentAmount)}`
+      : `${count} ${count === 1 ? 'cuota estimada de' : 'cuotas estimadas de'} ${money(installmentAmount)}`;
   }
 }
 

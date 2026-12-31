@@ -488,7 +488,8 @@ async function adminApi(request, url, env) {
     if (!body.csrf || body.csrf !== getCookie(request, 'admin_csrf')) return json({ error: 'La sesión expiró. Vuelve a iniciar sesión.' }, 403);
   }
   if (request.method === 'GET' && url.pathname === '/api/admin/pricing/preview') return adminPricingPreview(env.DB);
-  if (request.method === 'POST' && url.pathname === '/api/admin/pricing/recalculate') return adminRepriceBatch(env.DB, body);
+  if (request.method === 'POST' && url.pathname === '/api/admin/pricing/preview-selected') return adminPricingPreviewSelected(env.DB, body);
+  if (request.method === 'POST' && url.pathname === '/api/admin/pricing/recalculate') return Array.isArray(body.skus) ? adminRepriceSelected(env.DB, body) : adminRepriceBatch(env.DB, body);
   if (request.method === 'GET' && url.pathname === '/api/admin/discounts') return adminListDiscountRules(env.DB);
   if (request.method === 'POST' && url.pathname === '/api/admin/discounts') return adminSaveDiscountRules(env.DB, body);
   if (request.method === 'GET' && url.pathname === '/api/admin/products') {
@@ -549,6 +550,10 @@ async function adminApi(request, url, env) {
       env.DB.prepare('DELETE FROM orders'),
     ]);
     return json({ ok: true, deleted: Number(results[1]?.meta?.changes || 0) });
+  }
+  if (request.method === 'POST' && url.pathname === '/api/admin/products/active') {
+    try { return await adminToggleProductActive(env.DB, body); }
+    catch (error) { console.error('adminToggleProductActive error:', error); return json({ error: 'No se pudo cambiar el estado del producto.' }, 500); }
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/products/update-bulk') {
     try {
@@ -672,6 +677,57 @@ async function adminPricingPreview(db) {
     }
   }
   return json(summary);
+}
+
+async function adminPricingPreviewSelected(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const skus = [...new Set((Array.isArray(body.skus) ? body.skus : []).map((value) => clean(value, 120).trim().toUpperCase()).filter(Boolean))];
+  if (!skus.length || skus.length > 100) return json({ error: 'Envía entre 1 y 100 SKU por consulta.' }, 400);
+  const placeholders = skus.map(() => '?').join(', ');
+  const rows = (await db.prepare(`SELECT id, data FROM products WHERE UPPER(TRIM(json_extract(data, '$.sku'))) IN (${placeholders})`).bind(...skus).all()).results || [];
+  const summary = { total: skus.length, matched: rows.length, missing: Math.max(0, skus.length - rows.length), eligible: 0, priceBase: 0, withoutCost: 0, changed: 0, tiers: { below200k: 0, from200kTo500k: 0, from500kTo1500k: 0, from1500k: 0 }, examples: [] };
+  for (const row of rows) {
+    let product; try { product = JSON.parse(row.data); } catch { summary.withoutCost += 1; continue; }
+    const plan = productPricingPlan(product);
+    if (!plan) { summary.withoutCost += 1; continue; }
+    summary.eligible += 1;
+    if (plan.usesPriceAsBase) summary.priceBase += 1;
+    if (plan.cost < 200000) summary.tiers.below200k += 1;
+    else if (plan.cost < 500000) summary.tiers.from200kTo500k += 1;
+    else if (plan.cost < 1500000) summary.tiers.from500kTo1500000 += 1;
+    else summary.tiers.from1500k += 1;
+    if (plan.usesPriceAsBase || plan.cash !== plan.currentCash || (plan.hasCredit && plan.credit !== plan.currentCredit) || plan.regularCash !== plan.currentCompareAt) summary.changed += 1;
+    if (summary.examples.length < 15) summary.examples.push({ id: row.id, name: clean(product.name, 200), sku: clean(product.sku, 120), cost: plan.cost, usesPriceAsBase: plan.usesPriceAsBase, currentCash: plan.currentCash, newCash: plan.cash, currentCredit: plan.hasCredit ? plan.currentCredit : null, newCredit: plan.hasCredit ? plan.credit : null });
+  }
+  return json(summary);
+}
+
+async function adminRepriceSelected(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const skus = [...new Set((Array.isArray(body.skus) ? body.skus : []).map((value) => clean(value, 120).trim().toUpperCase()).filter(Boolean))];
+  if (!skus.length || skus.length > 100) return json({ error: 'Envía entre 1 y 100 SKU por lote.' }, 400);
+  const placeholders = skus.map(() => '?').join(', ');
+  const rows = (await db.prepare(`SELECT id, data FROM products WHERE UPPER(TRIM(json_extract(data, '$.sku'))) IN (${placeholders})`).bind(...skus).all()).results || [];
+  const updates = [];
+  let withoutCost = 0, unchanged = 0;
+  for (const row of rows) {
+    let product; try { product = JSON.parse(row.data); } catch { withoutCost += 1; continue; }
+    const plan = productPricingPlan(product);
+    if (!plan) { withoutCost += 1; continue; }
+    const variants = Array.isArray(product.variants) ? product.variants.map((variant) => ({ ...variant })) : [];
+    const cashIndex = variants.findIndex((variant) => /contado|precio único|precio unico/i.test(String(variant.label || '')));
+    const creditIndex = variants.findIndex((variant) => /cr[eé]dito/i.test(String(variant.label || '')));
+    if (cashIndex >= 0) variants[cashIndex].price = plan.cash;
+    if (creditIndex >= 0) variants[creditIndex].price = plan.credit;
+    const changed = plan.usesPriceAsBase || plan.cash !== plan.currentCash || (plan.hasCredit && plan.credit !== plan.currentCredit) || plan.regularCash !== plan.currentCompareAt;
+    if (!changed) { unchanged += 1; continue; }
+    product.price = plan.cash; product.compareAt = plan.regularCash; product.maxPrice = plan.hasCredit ? plan.credit : plan.cash;
+    if (variants.length) product.variants = variants;
+    product.pricingUpdatedAt = new Date().toISOString();
+    updates.push({ id: row.id, data: JSON.stringify(product) });
+  }
+  if (updates.length) await db.batch(updates.map((item) => db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(item.data, item.id)));
+  return json({ ok: true, processed: rows.length, updated: updates.length, unchanged, withoutCost, missing: Math.max(0, skus.length - rows.length) });
 }
 
 async function adminRepriceBatch(db, body) {
@@ -1050,6 +1106,23 @@ function priceForCost(cost) {
   return { contado: round(contado), credito: round(credito) };
 }
 
+function isCellPhoneCategory(productOrNames) {
+  const names = Array.isArray(productOrNames)
+    ? productOrNames.map((item) => typeof item === 'string' ? item : item?.name || '')
+    : [...(Array.isArray(productOrNames?.categories) ? productOrNames.categories : []), productOrNames?.category || ''].map((item) => typeof item === 'string' ? item : item?.name || '');
+  return names.some((name) => /^(celulares|iphone|credito android|celulares exhibicion)$/.test(normalize(String(name || '')).replace(/[^a-z0-9 ]/g, '').trim()));
+}
+function cleanCreditInstallments(rows) {
+  if (!Array.isArray(rows)) return [];
+  const byCount = new Map();
+  for (const row of rows) {
+    const count = Math.floor(Number(row?.count));
+    const amount = Number(row?.amount ?? row?.price);
+    if (count >= 1 && count <= 60 && Number.isFinite(amount) && amount > 0) byCount.set(count, { count, amount: Math.round(amount) });
+  }
+  return [...byCount.values()].sort((a, b) => a.count - b.count).slice(0, 24);
+}
+
 async function adminBulkUpdateProducts(db, body) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const rows = Array.isArray(body.products) ? body.products : [];
@@ -1098,7 +1171,10 @@ async function adminBulkUpdateProducts(db, body) {
         changed = true;
       }
     }
-    if (nonEmpty(row.brand) && clean(row.brand, 100) !== product.brand) { product.brand = clean(row.brand, 100); changed = true; }
+    const subcategoryValue = clean(row.subcategory || row.brand, 100);
+    if (body.applySubcategories && row.hasSubcategory && nonEmpty(subcategoryValue)) {
+      if (product.brand !== subcategoryValue || product.subcategory !== subcategoryValue) { product.brand = subcategoryValue; product.subcategory = subcategoryValue; changed = true; }
+    } else if (nonEmpty(row.brand) && clean(row.brand, 100) !== product.brand) { product.brand = clean(row.brand, 100); changed = true; }
     if (row.hasActive && nonEmpty(row.active)) {
       const active = !['false', '0', 'no', 'inactivo', 'inactive'].includes(String(row.active).trim().toLowerCase());
       if (active !== (product.active !== false)) {
@@ -1108,30 +1184,49 @@ async function adminBulkUpdateProducts(db, body) {
       }
     }
     const cost = Number(row.cost);
-    if (row.hasCost && Number.isFinite(cost) && cost > 0) {
-      const plan = productPricingPlan({ ...product, cost });
-      if (plan) {
-        product.cost = cost;
-        product.price = plan.cash;
-        product.compareAt = plan.regularCash;
-        product.maxPrice = plan.hasCredit ? plan.credit : plan.cash;
-        if (Array.isArray(product.variants)) product.variants = product.variants.map((variant) => {
-          const label = String(variant.label || '');
-          if (/contado|precio único|precio unico/i.test(label)) return { ...variant, price: plan.cash };
-          if (/cr[eé]dito/i.test(label)) return { ...variant, price: plan.credit };
-          return variant;
-        });
-        product.pricingUpdatedAt = new Date().toISOString();
-        changed = true;
+    const hasCost = Boolean(row.hasCost && Number.isFinite(cost) && cost > 0);
+    if (hasCost && Number(product.cost) !== cost) { product.cost = cost; changed = true; }
+    if (body.applyPricingTemplate) {
+      const base = hasCost ? cost : (row.hasPrice && Number(row.price) > 0 ? Number(row.price) : 0);
+      if (base > 0) {
+        const pricingSource = { ...product, cost: hasCost ? cost : undefined, price: base, compareAt: base };
+        if (Array.isArray(product.variants)) pricingSource.variants = product.variants.map((variant) =>
+          /contado|precio unico|precio único/i.test(String(variant.label || '')) ? { ...variant, price: base } : variant);
+        const plan = productPricingPlan(pricingSource);
+        if (plan) {
+          product.price = plan.cash;
+          product.compareAt = plan.regularCash;
+          product.maxPrice = plan.hasCredit ? plan.credit : plan.cash;
+          if (Array.isArray(product.variants)) product.variants = product.variants.map((variant) => {
+            const label = String(variant.label || '');
+            if (/contado|precio único|precio unico/i.test(label)) return { ...variant, price: plan.cash };
+            if (/cr[eé]dito/i.test(label)) return { ...variant, price: plan.credit };
+            return variant;
+          });
+          product.pricingUpdatedAt = new Date().toISOString();
+          changed = true;
+        }
       }
-    } else if ((row.hasPrice && Number(row.price) > 0) || (row.hasDiscountPrice && Number(row.discountPrice) > 0)) {
-      const regular = row.hasPrice && Number(row.price) > 0 ? Number(row.price) : (Number(product.compareAt) || Number(product.price));
-      const sale = row.hasDiscountPrice && Number(row.discountPrice) > 0 ? Number(row.discountPrice) : regular;
-      product.price = sale;
-      product.compareAt = regular > sale ? regular : sale;
-      if (Number(row.discountPrice) > 0) product.maxPrice = Number(row.discountPrice);
-      if (Array.isArray(product.variants)) product.variants = product.variants.map((variant, i) => i === 0 ? { ...variant, price: sale } : variant);
-      changed = true;
+    } else {
+      const cash = row.hasPrice && Number(row.price) > 0 ? Number(row.price) : 0;
+      const credit = row.hasCreditPrice && Number(row.creditPrice) > 0 ? Number(row.creditPrice) : 0;
+      const discount = row.hasDiscountPrice && Number(row.discountPrice) > 0 ? Number(row.discountPrice) : 0;
+      if (cash > 0 || discount > 0) {
+        const regular = cash || Number(product.compareAt) || Number(product.price) || 0;
+        const sale = discount > 0 ? Math.min(discount, regular || discount) : regular;
+        if (sale > 0) { product.price = sale; product.compareAt = regular > sale ? regular : sale; changed = true; }
+      }
+      if (credit > 0) { product.maxPrice = credit; changed = true; }
+      if (Array.isArray(product.variants)) product.variants = product.variants.map((variant) => {
+        const label = String(variant.label || '');
+        if (cash > 0 && /contado|precio único|precio unico/i.test(label)) return { ...variant, price: discount > 0 ? Math.min(discount, cash) : cash };
+        if (credit > 0 && /cr[eé]dito/i.test(label)) return { ...variant, price: credit };
+        return variant;
+      });
+    }
+    if (row.hasCreditInstallments && isCellPhoneCategory(product) && Array.isArray(row.creditInstallments)) {
+      const installmentValues = cleanCreditInstallments(row.creditInstallments);
+      if (installmentValues.length) { product.creditInstallments = installmentValues; changed = true; }
     }
     if (!changed) { unchanged += 1; results.push({ row: sourceRow, ok: true, skipped: true, reason: 'Sin cambios' }); continue; }
     // No se leen ni escriben image, images ni campos de imagen: la asociación de ImageKit queda intacta.
@@ -1143,6 +1238,21 @@ async function adminBulkUpdateProducts(db, body) {
   }
   if (body.finalBatch && categoriesChanged) await refreshCatalogMeta(db);
   return json({ ok: true, updated: updates.length, unmatched, unchanged, failed: results.filter((item) => !item.ok).length, results });
+}
+
+async function adminToggleProductActive(db, body) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const id = clean(body.id, 120);
+  if (!id || typeof body.active !== 'boolean') return json({ error: 'Indica el producto y su estado.' }, 400);
+  const row = await db.prepare('SELECT data FROM products WHERE id = ?').bind(id).first();
+  if (!row?.data) return json({ error: 'No se encontró el producto.' }, 404);
+  const product = JSON.parse(row.data);
+  product.active = body.active;
+  product.available = body.active;
+  if (Array.isArray(product.variants)) product.variants = product.variants.map((variant) => ({ ...variant, available: body.active }));
+  await db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(JSON.stringify(product), id).run();
+  await refreshCatalogMeta(db);
+  return json({ ok: true, id, active: body.active });
 }
 
 async function adminBulkSave(db, body) {
@@ -1248,6 +1358,7 @@ async function adminSave(db, body, refreshMeta = true) {
     variations: Array.isArray(body.variations) ? body.variations.map((item) => ({ name: clean(item.name, 100), option: clean(item.option, 180) })).filter((item) => item.name || item.option).slice(0, 2) : (previous.variations || []),
     variationPrice: Number(body.variationPrice) > 0 ? Number(body.variationPrice) : (previous.variationPrice || null),
     active, variants,
+    creditInstallments: isCellPhoneCategory(categoryNames) ? (Array.isArray(body.creditInstallments) ? cleanCreditInstallments(body.creditInstallments) : cleanCreditInstallments(previous.creditInstallments)) : [],
     available: active, specs: previous.specs || {}, tags: previous.tags || [], source: previous.source || 'panel-admin',
   };
   product.variants = paymentVariants;

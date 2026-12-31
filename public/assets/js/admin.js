@@ -201,7 +201,8 @@ async function loadProducts() {
       <td><img class="product-thumb" src="${escapeHtml(product.image || 'icon.png')}" alt="" onerror="this.src='icon.png'"></td>
       <td><strong>${escapeHtml(product.name)}</strong><small>${escapeHtml(product.id)}</small></td>
       <td>${escapeHtml(product.categories?.[0]?.name || 'Sin categoría')}</td>
-      <td>$${Number(product.price || 0).toLocaleString('es-CO')}</td>
+      <td>${Number(product.price || 0).toLocaleString('es-CO')}</td>
+      <td><label class="admin-product-active"><input type="checkbox" data-active-toggle="${escapeHtml(product.id)}" aria-label="${product.active === false ? 'Activar' : 'Desactivar'} ${escapeHtml(product.name)}" ${product.active === false ? '' : 'checked'}><span>${product.active === false ? 'Inactivo' : 'Activo'}</span></label></td>
       <td><div class="row-actions"><button class="small-button" data-edit="${escapeHtml(product.id)}">Editar</button><button class="small-button danger-text" data-delete="${escapeHtml(product.id)}" data-name="${escapeHtml(product.name)}">Eliminar</button></div></td>
     </tr>`).join('');
   $('#page-label').textContent = state.total ? `${state.offset + 1}–${Math.min(state.offset + data.products.length, state.total)} de ${state.total}` : '0 productos';
@@ -331,6 +332,25 @@ $('#new-product').addEventListener('click', () => showEditor());
 $('#cancel-editor').addEventListener('click', hideEditor);
 $('#close-editor').addEventListener('click', hideEditor);
 editor.addEventListener('click', (event) => { if (event.target === editor) hideEditor(); });
+
+$('#product-rows').addEventListener('change', async (event) => {
+  const toggle = event.target.closest('[data-active-toggle]');
+  if (!toggle) return;
+  const previous = !toggle.checked;
+  toggle.disabled = true;
+  try {
+    await request('/api/admin/products/active', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: toggle.dataset.activeToggle, active: toggle.checked, csrf: state.csrf }),
+    });
+    notice(toggle.checked ? 'Producto activado.' : 'Producto desactivado. Se conserva en el administrador.', 'success');
+    await loadProducts();
+  } catch (error) {
+    toggle.checked = previous;
+    toggle.disabled = false;
+    notice(error.message || 'No se pudo cambiar el estado del producto.', 'error');
+  }
+});
 
 $('#product-rows').addEventListener('click', async (event) => {
   const editButton = event.target.closest('[data-edit]');
@@ -1304,10 +1324,12 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
   if (!modal) return;
   let preview = null;
   let running = false;
+  let selectedSkus = null;
   const noticeNode = $('#pricing-recalc-notice');
   const startButton = $('#pricing-recalculate-start');
   const closeButton = $('#pricing-recalc-close');
   const cancelButton = $('#pricing-recalc-cancel');
+  const fileInput = $('#pricing-recalc-file');
   function pricingNotice(message, kind = '') {
     noticeNode.textContent = message || '';
     noticeNode.className = 'notice ' + kind;
@@ -1324,41 +1346,78 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
     if (before === null || typeof before === 'undefined') return '—';
     return formatMoney(before) + ' → ' + formatMoney(after);
   }
+  async function readSelectedSkus(file) {
+    if (!file) return [];
+    if (file.size > 2_000_000) throw new Error('El Excel no puede superar 2 MB.');
+    if (!window.XLSX) throw new Error('No se cargó el lector de Excel. Recarga el panel e inténtalo de nuevo.');
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: false });
+    const norm = (value) => String(value ?? '').replace(/^\uFEFF/, '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[ _-]+/g, ' ');
+    const skuHeaders = ['referencia sku','referencia','sku','codigo','código'];
+    const headerIndex = matrix.findIndex((row) => row.some((cell) => skuHeaders.includes(norm(cell))));
+    if (headerIndex < 0) throw new Error('No encontré la columna REFERENCIA - SKU en la primera hoja.');
+    const colIndex = matrix[headerIndex].findIndex((cell) => skuHeaders.includes(norm(cell)));
+    const values = matrix.slice(headerIndex + 1).map((row) => String(row[colIndex] ?? '').trim()).filter(Boolean);
+    const unique = [...new Set(values.map((value) => value.toUpperCase()))];
+    if (!unique.length) throw new Error('El Excel no contiene SKU debajo del encabezado.');
+    return unique;
+  }
+  function mergeSummary(target, data) {
+    for (const key of ['matched','eligible','priceBase','withoutCost','changed']) target[key] = (Number(target[key]) || 0) + (Number(data[key]) || 0);
+    for (const key of Object.keys(target.tiers)) target.tiers[key] += Number(data.tiers?.[key]) || 0;
+    target.examples.push(...(data.examples || []).slice(0, Math.max(0, 15 - target.examples.length)));
+  }
   function renderPreview(data) {
     preview = data;
     $('#pricing-preview-content').hidden = false;
     const tier = data.tiers || {};
     const cards = [
-      ['Con costo guardado', Math.max(0, Number(data.eligible || 0) - Number(data.priceBase || 0))],
-      ['PRECIO usado como base', data.priceBase],
+      [selectedSkus ? 'SKU en el Excel' : 'Productos considerados', selectedSkus ? selectedSkus.length : data.total],
+      ['Con base válida', data.eligible],
       ['Precios por actualizar', data.changed],
       ['Sin base válida', data.withoutCost],
-      ['Total del catálogo', data.total],
+      ...(selectedSkus ? [['SKU no encontrados', data.missing || 0]] : []),
     ];
     $('#pricing-preview-grid').innerHTML = cards.map(([title, value]) => '<div class="pricing-preview-stat"><small>' + escapeHtml(title) + '</small><strong>' + Number(value || 0).toLocaleString('es-CO') + '</strong></div>').join('');
     const warning = $('#pricing-preview-warning');
-    warning.hidden = !data.withoutCost;
-    warning.textContent = data.withoutCost
-      ? data.withoutCost.toLocaleString('es-CO') + ' productos no tienen costo ni PRECIO válido, por eso no se pueden calcular.'
-      : 'Los productos sin costo usan PRECIO como base para calcular contado y crédito.';
+    const warningParts = [];
+    if (data.withoutCost) warningParts.push(data.withoutCost.toLocaleString('es-CO') + ' productos no tienen costo ni PRECIO válido.');
+    if (selectedSkus && data.missing) warningParts.push(data.missing.toLocaleString('es-CO') + ' SKU del archivo no se encontraron.');
+    warning.hidden = !warningParts.length;
+    warning.textContent = warningParts.join(' ');
     $('#pricing-preview-rows').innerHTML = (data.examples || []).map((item) => '<tr><td>' + escapeHtml(item.name || item.id) + '<small>' + escapeHtml(item.sku || item.id) + '</small></td><td>' + formatMoney(item.cost) + (item.usesPriceAsBase ? ' (PRECIO)' : ' (Costo)') + '</td><td>' + setMoneyChange(item.currentCash, item.newCash) + '</td><td>' + setMoneyChange(item.currentCredit, item.newCredit) + '</td></tr>').join('');
     $('#pricing-progress').textContent = 'Tramos: < ' + formatMoney(200000) + ' (' + Number(tier.below200k || 0).toLocaleString('es-CO') + '); $200.000–$499.999 (' + Number(tier.from200kTo500k || 0).toLocaleString('es-CO') + '); $500.000–$1.499.999 (' + Number(tier.from500kTo1500k || 0).toLocaleString('es-CO') + '); desde $1.500.000 (' + Number(tier.from1500k || 0).toLocaleString('es-CO') + ').';
-    startButton.textContent = data.changed
-      ? 'Recalcular ' + data.changed.toLocaleString('es-CO') + ' precios'
-      : 'Los precios ya están actualizados';
+    startButton.textContent = data.changed ? 'Recalcular ' + data.changed.toLocaleString('es-CO') + ' precios' : 'Los precios ya están actualizados';
     startButton.disabled = !data.changed;
   }
   async function loadPreview() {
     preview = null;
+    selectedSkus = null;
     $('#pricing-preview-content').hidden = true;
     startButton.disabled = true;
     startButton.textContent = 'Preparando vista previa…';
-    pricingNotice('Leyendo el costo guardado o el precio base de cada producto…');
     try {
-      const data = await request('/api/admin/pricing/preview');
-      renderPreview(data);
-      pricingNotice('Vista previa lista. Revisa los cambios antes de aplicarlos.');
+      const file = fileInput?.files?.[0];
+      if (file) {
+        selectedSkus = await readSelectedSkus(file);
+        const aggregate = { total: selectedSkus.length, matched: 0, missing: 0, eligible: 0, priceBase: 0, withoutCost: 0, changed: 0, tiers: { below200k: 0, from200kTo500k: 0, from500kTo1500k: 0, from1500k: 0 }, examples: [] };
+        const batches = Array.from({ length: Math.ceil(selectedSkus.length / 100) }, (_, index) => selectedSkus.slice(index * 100, index * 100 + 100));
+        for (let index = 0; index < batches.length; index += 1) {
+          pricingNotice('Revisando SKU del Excel · lote ' + (index + 1) + ' de ' + batches.length + '…');
+          const data = await request('/api/admin/pricing/preview-selected', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csrf: state.csrf, skus: batches[index] }) });
+          mergeSummary(aggregate, data);
+          aggregate.missing += Number(data.missing) || 0;
+        }
+        renderPreview(aggregate);
+        pricingNotice('Vista previa lista. Solo se actualizarán los SKU del Excel.');
+      } else {
+        const data = await request('/api/admin/pricing/preview');
+        renderPreview(data);
+        pricingNotice('Vista previa lista. Se considera todo el catálogo.');
+      }
     } catch (error) {
+      selectedSkus = null;
       pricingNotice(error.message, 'error');
       startButton.textContent = 'Intentar de nuevo';
       startButton.disabled = false;
@@ -1369,12 +1428,14 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
     document.body.classList.add('modal-open');
     loadPreview();
   });
+  fileInput?.addEventListener('change', () => loadPreview());
   closeButton.addEventListener('click', closeModal);
   cancelButton.addEventListener('click', closeModal);
   modal.addEventListener('click', (event) => { if (event.target === modal) closeModal(); });
   startButton.addEventListener('click', async () => {
     if (!preview || !preview.changed || running) return;
-    if (!confirm('Se recalcularán los precios de contado y crédito de ' + preview.changed.toLocaleString('es-CO') + ' productos con base válida. ¿Continuar?')) return;
+    const scope = selectedSkus ? 'los ' + selectedSkus.length.toLocaleString('es-CO') + ' SKU del Excel' : 'todo el catálogo';
+    if (!confirm('Se recalcularán ' + preview.changed.toLocaleString('es-CO') + ' productos de ' + scope + '. ¿Continuar?')) return;
     running = true;
     startButton.disabled = true;
     cancelButton.disabled = true;
@@ -1383,22 +1444,32 @@ $('#discount-rules-list').addEventListener('click', async (event) => {
     pricingNotice('Actualizando productos en lotes de 100…');
     let offset = 0, updated = 0, unchanged = 0, withoutCost = 0, batch = 0;
     try {
-      while (offset < preview.total) {
-        const result = await request('/api/admin/pricing/recalculate', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ csrf: state.csrf, offset, limit: 100 }),
-        });
-        if (!result.processed && offset < preview.total) throw new Error('El servidor no devolvió productos para el lote ' + (batch + 1) + '.');
-        batch += 1;
-        offset = result.nextOffset;
-        updated += Number(result.updated || 0);
-        unchanged += Number(result.unchanged || 0);
-        withoutCost += Number(result.withoutCost || 0);
-        $('#pricing-progress').textContent = 'Lote ' + batch + ' · ' + Math.min(offset, preview.total).toLocaleString('es-CO') + ' de ' + preview.total.toLocaleString('es-CO') + ' productos revisados.';
+      if (selectedSkus) {
+        const batches = Array.from({ length: Math.ceil(selectedSkus.length / 100) }, (_, index) => selectedSkus.slice(index * 100, index * 100 + 100));
+        for (const skus of batches) {
+          const result = await request('/api/admin/pricing/recalculate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csrf: state.csrf, skus }) });
+          batch += 1;
+          offset += skus.length;
+          updated += Number(result.updated || 0);
+          unchanged += Number(result.unchanged || 0);
+          withoutCost += Number(result.withoutCost || 0);
+          $('#pricing-progress').textContent = 'Lote ' + batch + ' · ' + offset.toLocaleString('es-CO') + ' de ' + selectedSkus.length.toLocaleString('es-CO') + ' SKU revisados.';
+        }
+      } else {
+        while (offset < preview.total) {
+          const result = await request('/api/admin/pricing/recalculate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csrf: state.csrf, offset, limit: 100 }) });
+          if (!result.processed && offset < preview.total) throw new Error('El servidor no devolvió productos para el lote ' + (batch + 1) + '.');
+          batch += 1;
+          offset = result.nextOffset;
+          updated += Number(result.updated || 0);
+          unchanged += Number(result.unchanged || 0);
+          withoutCost += Number(result.withoutCost || 0);
+          $('#pricing-progress').textContent = 'Lote ' + batch + ' · ' + Math.min(offset, preview.total).toLocaleString('es-CO') + ' de ' + preview.total.toLocaleString('es-CO') + ' productos revisados.';
+        }
       }
       await loadProducts();
       pricingNotice('Listo: se actualizaron ' + updated.toLocaleString('es-CO') + ' productos; ' + unchanged.toLocaleString('es-CO') + ' ya estaban correctos y ' + withoutCost.toLocaleString('es-CO') + ' se omitieron por no tener una base válida.', 'success');
-      $('#pricing-progress').textContent = 'Los productos quedaron guardados con la plantilla de precios.';
+      $('#pricing-progress').textContent = selectedSkus ? 'Quedaron guardados solo los productos del Excel.' : 'Los productos quedaron guardados con la plantilla de precios.';
       startButton.textContent = 'Precios actualizados';
     } catch (error) {
       pricingNotice('El proceso se detuvo después de revisar ' + offset.toLocaleString('es-CO') + ' productos. ' + error.message + ' Puedes volver a ejecutar la acción; los lotes completados ya quedaron guardados.', 'error');
