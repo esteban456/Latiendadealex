@@ -202,7 +202,7 @@ async function loadProducts() {
       <td><strong>${escapeHtml(product.name)}</strong><small>${escapeHtml(product.id)}</small></td>
       <td>${escapeHtml(product.categories?.[0]?.name || 'Sin categoría')}</td>
       <td>${Number(product.price || 0).toLocaleString('es-CO')}</td>
-      <td><label class="admin-product-active"><input type="checkbox" data-active-toggle="${escapeHtml(product.id)}" aria-label="${product.active === false ? 'Activar' : 'Desactivar'} ${escapeHtml(product.name)}" ${product.active === false ? '' : 'checked'}><span>${product.active === false ? 'Inactivo' : 'Activo'}</span></label></td>
+      <td><label class="admin-product-active"><input class="admin-switch-input" type="checkbox" role="switch" data-active-toggle="${escapeHtml(product.id)}" aria-label="${product.active === false ? 'Activar' : 'Desactivar'} ${escapeHtml(product.name)}" ${product.active === false ? '' : 'checked'}><span class="admin-switch-label">${product.active === false ? 'Inactivo' : 'Activo'}</span></label></td>
       <td><div class="row-actions"><button class="small-button" data-edit="${escapeHtml(product.id)}">Editar</button><button class="small-button danger-text" data-delete="${escapeHtml(product.id)}" data-name="${escapeHtml(product.name)}">Eliminar</button></div></td>
     </tr>`).join('');
   $('#page-label').textContent = state.total ? `${state.offset + 1}–${Math.min(state.offset + data.products.length, state.total)} de ${state.total}` : '0 productos';

@@ -61,7 +61,51 @@
     <link rel="stylesheet" href="assets/css/motion-dynamic.css?v=20261126-soft" />
       <link rel="stylesheet" href="assets/css/navidad.css?v=20261127" />
       <link rel="stylesheet" href="assets/css/theme-polish.css?v=20261209-contrast-fix" />
-  </head>
+  <style id="account-page-polish">
+body:has(.account-shell){min-height:100vh;color-scheme:light;color:#17212b;background:radial-gradient(ellipse at 12% 88%,#fae9e1 0,transparent 34%),#f4f6f5;font-family:"Manrope","Segoe UI",system-ui,sans-serif}
+body:has(.account-shell) .login-header{position:relative;z-index:1;display:flex;align-items:center;min-height:72px;padding:12px clamp(18px,5vw,64px);background:rgba(255,255,255,.88);border-color:#e3e8e4;backdrop-filter:blur(14px)}
+body:has(.account-shell) .login-header a{gap:12px;font-size:.92rem;letter-spacing:.015em}
+body:has(.account-shell) .login-header img{width:44px;height:44px;padding:3px;border:1px solid #edf0ed;border-radius:13px;background:#fff}
+body:has(.account-shell) .login-main{width:100%;padding:clamp(24px,5vw,56px) 20px}
+body:has(.account-shell) .account-shell{border-color:#e1e7e3;border-radius:24px;box-shadow:0 28px 75px rgba(23,33,43,.12)}
+body:has(.account-shell) .account-aside{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(150deg,#18231e 0%,#202d26 100%)}
+body:has(.account-shell) .account-aside::after{position:absolute;z-index:-1;right:-130px;bottom:-150px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,#d54b3338,transparent 70%);content:""}
+body:has(.account-shell) .account-aside h1{line-height:1.04}
+body:has(.account-shell) .account-panel{padding:clamp(26px,4vw,48px)}
+body:has(.account-shell) .account-panel h2{color:#17212b;letter-spacing:-.04em}
+body:has(.account-shell) .account-tabs{background:#f0f3f1}
+body:has(.account-shell) .account-tab{transition:background .16s,color .16s,box-shadow .16s}
+body:has(.account-shell) .account-tab.active{color:#17212b}
+body:has(.account-shell) .account-form .field input{width:100%;min-height:46px;border:1px solid #d6ded9;border-radius:10px;background:#fff;color:#17212b}
+body:has(.account-shell) .account-form .field input:focus{border-color:#da6541;outline:3px solid #e66d3b24}
+body:has(.account-shell) .provider-button{min-height:48px;border-radius:11px;transition:transform .16s,border-color .16s,background .16s}
+body:has(.account-shell) .provider-button:hover{transform:translateY(-1px);border-color:#bdc9c1;background:#f8faf8}
+body:has(.account-shell) .login-status{line-height:1.5}
+body:has(.account-shell) .login-back{display:block;width:max-content;max-width:100%;margin-top:16px}
+body:has(.account-shell) .login-footer{color:#748078}
+html[data-theme="dark"] body:has(.account-shell){color-scheme:dark;color:#edf2ef;background:radial-gradient(ellipse at 12% 88%,#44241d 0,transparent 34%),#101512}
+html[data-theme="dark"] body:has(.account-shell) .login-header{background:rgba(21,27,23,.92);border-color:#344039}
+html[data-theme="dark"] body:has(.account-shell) .login-header a{color:#edf2ef}
+html[data-theme="dark"] body:has(.account-shell) .account-shell{border-color:#344039;background:#1a211d;box-shadow:0 28px 75px rgba(0,0,0,.32)}
+html[data-theme="dark"] body:has(.account-shell) .account-panel{color:#edf2ef}
+html[data-theme="dark"] body:has(.account-shell) .account-panel h2{color:#f2f5f3}
+html[data-theme="dark"] body:has(.account-shell) .account-panel>p,html[data-theme="dark"] body:has(.account-shell) .login-footer{color:#a5b0a9}
+html[data-theme="dark"] body:has(.account-shell) .account-tabs{background:#111713}
+html[data-theme="dark"] body:has(.account-shell) .account-tab{color:#bbc5be}
+html[data-theme="dark"] body:has(.account-shell) .account-tab.active{background:#27322a;color:#f1f5f2;box-shadow:0 2px 8px #0004}
+html[data-theme="dark"] body:has(.account-shell) .account-form .field label{color:#dce4de}
+html[data-theme="dark"] body:has(.account-shell) .account-form .field input{border-color:#435047;background:#202922;color:#edf2ef}
+html[data-theme="dark"] body:has(.account-shell) .account-form .field input::placeholder{color:#9aa69e}
+html[data-theme="dark"] body:has(.account-shell) .provider-button{border-color:#435047;background:#202922;color:#edf2ef}
+html[data-theme="dark"] body:has(.account-shell) .provider-button:hover{border-color:#617166;background:#29342c}
+html[data-theme="dark"] body:has(.account-shell) .login-back{color:#c9d5cd}
+html[data-theme="dark"] body:has(.account-shell) .login-status{color:#c9d5cd}
+html[data-theme="dark"] body:has(.account-shell) .login-status.error{color:#ffaaa7}
+html[data-theme="dark"] body:has(.account-shell) .login-status.success{color:#89dfb8}
+@media(max-width:720px){body:has(.account-shell) .account-shell{grid-template-columns:1fr;border-radius:18px}body:has(.account-shell) .account-aside{padding:25px;gap:12px}body:has(.account-shell) .account-aside h1{margin:18px 0 10px;font-size:2rem}body:has(.account-shell) .account-benefits{grid-template-columns:1fr 1fr;gap:8px;margin-top:20px;font-size:.78rem}body:has(.account-shell) .account-panel{padding:24px}}
+@media(max-width:420px){body:has(.account-shell) .provider-list{grid-template-columns:1fr}}
+</style>
+</head>
   <body>
     <header class="login-header"><a href="index.html"><img src="icon.png" alt="" /> LA TIENDA DE ALEX</a></header>
     <main class="login-main">

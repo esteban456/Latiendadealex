@@ -388,6 +388,48 @@
         body:has(.admin-layout) .admin-page-heading { align-items:flex-start; }
       }
     </style>
+<style id="admin-final-polish">
+body:has(.admin-layout){font-family:"Segoe UI Variable","Inter","Aptos",system-ui,-apple-system,sans-serif}
+body:has(.admin-layout) .admin-layout{min-height:calc(100vh - 72px)}
+body:has(.admin-layout) .admin-main{width:min(100% - 32px,1480px);padding:clamp(18px,2.5vw,34px)}
+body:has(.admin-layout) .admin-sidebar{padding:20px 14px}
+body:has(.admin-layout) .admin-side-nav a{min-height:46px;margin:4px 0;border-radius:11px;transition:background .18s,color .18s,transform .18s}
+body:has(.admin-layout) .admin-side-nav a:hover{transform:translateX(2px)}
+body:has(.admin-layout) :is(.admin-stat,.workspace-card,.product-section,.discount-section,.orders-section){box-shadow:0 8px 28px rgba(25,38,31,.055)}
+body:has(.admin-layout) .admin-stat{border:1px solid var(--line)}
+body:has(.admin-layout) .count{border:1px solid var(--line);border-radius:13px;padding:12px 16px}
+body:has(.admin-layout) .admin-workspaces{margin:18px 0 24px}
+body:has(.admin-layout) :is(.product-section,.discount-section){border:1px solid var(--line)}
+body:has(.admin-layout) .admin-page-heading{padding-bottom:18px;border-bottom:1px solid var(--line)}
+body:has(.admin-layout) .section-kicker{letter-spacing:.12em;font-size:.68rem}
+body:has(.admin-layout) .admin-product-active{position:relative;display:inline-flex;align-items:center;gap:9px;min-height:32px;cursor:pointer;user-select:none}
+body:has(.admin-layout) .admin-switch-input{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+body:has(.admin-layout) .admin-switch-label{position:relative;display:inline-flex;align-items:center;min-height:28px;padding-left:48px;color:var(--muted)!important;font-size:.78rem;font-weight:700;white-space:nowrap}
+body:has(.admin-layout) .admin-switch-label::before{content:"";position:absolute;left:0;top:50%;width:40px;height:23px;transform:translateY(-50%);border:1px solid #c7d0ca;border-radius:999px;background:#e5e9e6;box-shadow:inset 0 1px 2px #17212b12;transition:background .18s,border-color .18s}
+body:has(.admin-layout) .admin-switch-label::after{content:"";position:absolute;z-index:1;left:3px;top:50%;width:17px;height:17px;transform:translateY(-50%);border-radius:50%;background:#fff;box-shadow:0 1px 4px #17212b35;transition:transform .18s}
+body:has(.admin-layout) .admin-switch-input:checked+.admin-switch-label{color:#08744e!important}
+body:has(.admin-layout) .admin-switch-input:checked+.admin-switch-label::before{border-color:#0b815a;background:#0b815a}
+body:has(.admin-layout) .admin-switch-input:checked+.admin-switch-label::after{transform:translate(17px,-50%)}
+body:has(.admin-layout) .admin-switch-input:focus-visible+.admin-switch-label::before{outline:3px solid #ed6c3060;outline-offset:3px}
+body:has(.admin-layout) .pagination{min-height:62px;gap:14px;border-top:1px solid var(--line)}
+body:has(.admin-layout) .pagination>div{gap:9px}
+body:has(.admin-layout) .pagination .small-button{min-width:94px;min-height:39px;padding:9px 13px;border:1px solid #cfd7d2!important;border-radius:10px;background:#fff!important;color:#23332a!important;font-weight:700;box-shadow:0 2px 6px #17212b0a;transition:transform .16s,background .16s,border-color .16s}
+body:has(.admin-layout) .pagination .small-button:not(:disabled):hover{transform:translateY(-1px);border-color:#0b815a!important;background:#f0f8f4!important}
+body:has(.admin-layout) .pagination .small-button:disabled{opacity:.48;cursor:not-allowed;box-shadow:none}
+html[data-theme="dark"] body:has(.admin-layout) .count{background:#1a211d;border-color:#344039;color:#a5b0a9}
+html[data-theme="dark"] body:has(.admin-layout) .count strong{color:#edf2ef!important}
+html[data-theme="dark"] body:has(.admin-layout) :is(.admin-stat,.workspace-card,.product-section,.discount-section,.orders-section){box-shadow:0 10px 30px rgba(0,0,0,.16)}
+html[data-theme="dark"] body:has(.admin-layout) .admin-switch-label{color:#a5b0a9!important}
+html[data-theme="dark"] body:has(.admin-layout) .admin-switch-label::before{border-color:#536058;background:#303a33}
+html[data-theme="dark"] body:has(.admin-layout) .admin-switch-label::after{background:#edf2ef}
+html[data-theme="dark"] body:has(.admin-layout) .admin-switch-input:checked+.admin-switch-label{color:#83d7b4!important}
+html[data-theme="dark"] body:has(.admin-layout) .admin-switch-input:checked+.admin-switch-label::before{border-color:#318564;background:#318564}
+html[data-theme="dark"] body:has(.admin-layout) .pagination{border-color:#344039;color:#a5b0a9!important}
+html[data-theme="dark"] body:has(.admin-layout) .pagination .small-button{border-color:#435047!important;background:#202922!important;color:#edf2ef!important}
+html[data-theme="dark"] body:has(.admin-layout) .pagination .small-button:not(:disabled):hover{border-color:#62c59d!important;background:#26362c!important}
+html[data-theme="dark"] body:has(.admin-layout) .pagination .small-button:disabled{color:#87928b!important}
+@media(max-width:700px){body:has(.admin-layout) .admin-main{width:100%;padding:16px 12px}body:has(.admin-layout) .admin-page-heading{padding-bottom:14px}body:has(.admin-layout) .pagination{align-items:flex-start;flex-direction:column}body:has(.admin-layout) .pagination>div{width:100%}body:has(.admin-layout) .pagination .small-button{flex:1}}
+</style>
 </head>
   <body>
     <header class="topbar">
@@ -452,7 +494,7 @@
         <article class="admin-stat"><span>Productos activos</span><strong id="stat-available">0</strong></article>
         <article class="admin-stat"><span>Sin imagen</span><strong id="stat-no-image">0</strong></article>
       </section>
-      <div class="admin-workspaces"><a class="workspace-card" href="#product-section"><span class="workspace-icon">🛍️</span><span><strong>Catálogo y contenido</strong><small>Productos, categorías y portada de la tienda</small></span><b aria-hidden="true">→</b></a></a></div>
+      <div class="admin-workspaces"><a class="workspace-card" href="#product-section"><span class="workspace-icon">🛍️</span><span><strong>Catálogo y contenido</strong><small>Productos, categorías y portada de la tienda</small></span><b aria-hidden="true">→</b></a></div>
       <div id="admin-notice-app" class="notice" role="status" hidden></div>
       <div id="product-section" class="product-section">
       <header class="section-title"><span class="section-kicker">CATALOGO</span><h2>Mis productos</h2><p>Busca un producto para editarlo o agrega uno nuevo.</p></header>
