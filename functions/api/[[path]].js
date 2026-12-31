@@ -39,9 +39,18 @@ export async function onRequest(context) {
     if (route === 'POST /api/admin/login') return adminLogin(request, env);
     if (route === 'POST /api/admin/setup') return adminSetup(request, env);
     if (route === 'POST /api/admin/logout') {
+      const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
+      if (session?.admin) await writeAdminAudit(env.DB, { event: 'logout', actor: session.actor || 'Administrador', ip: adminRequestIp(request), detail: 'Cierre de sesión', userAgent: request.headers.get('user-agent') || '' });
       return json({ ok: true }, 200, { 'Set-Cookie': [cookie('admin_session', '', request, 0, true), cookie('admin_csrf', '', request, 0)] });
     }
-    if (url.pathname.startsWith('/api/admin/')) return await adminApi(request, url, env);
+    if (url.pathname.startsWith('/api/admin/')) {
+      const response = await adminApi(request, url, env);
+      if (request.method !== 'GET' && response.ok && url.pathname !== '/api/admin/audit/command') {
+        const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
+        if (session?.admin) await writeAdminAudit(env.DB, { event: 'acción', actor: session.actor || 'Administrador', ip: adminRequestIp(request), detail: (request.method + ' ' + url.pathname).slice(0, 180), userAgent: request.headers.get('user-agent') || '' });
+      }
+      return response;
+    }
 
     if (route === 'POST /api/checkout') return checkout(request, env);
     if (route === 'POST /api/payment-proof/auth') return paymentProofAuth(request, env);
@@ -212,10 +221,10 @@ async function adminSetupRequired(env) {
   if (env.ADMIN_PASSWORD) return false;
   try { return (await countAdmins(env)) === 0; } catch { return false; }
 }
-async function adminSessionResponse(request, env) {
+async function adminSessionResponse(request, env, actor = 'Administrador') {
   const csrf = crypto.randomUUID();
   return json({ ok: true, csrf }, 200, { 'Set-Cookie': [
-    cookie('admin_session', await signedToken({ admin: true, exp: Date.now() + 12 * 60 * 60 * 1000 }, env), request, 43200, true),
+    cookie('admin_session', await signedToken({ admin: true, actor: clean(actor, 160) || 'Administrador', exp: Date.now() + 12 * 60 * 60 * 1000 }, env), request, 43200, true),
     cookie('admin_csrf', csrf, request, 43200),
   ] });
 }
@@ -234,7 +243,9 @@ async function adminLogin(request, env) {
   } else {
     return json({ error: 'Escribe tu usuario o correo para entrar.' }, 400);
   }
-  return adminSessionResponse(request, env);
+  const actor = identifier || 'admin-password';
+  await writeAdminAudit(env.DB, { event: 'login', actor, ip: adminRequestIp(request), detail: 'Acceso de administrador correcto', userAgent: request.headers.get('user-agent') || '' });
+  return adminSessionResponse(request, env, actor);
 }
 async function adminSetup(request, env) {
   if (isLoginThrottled(request)) return json({ error: 'Demasiados intentos. Espera un momento.' }, 429);
@@ -259,7 +270,8 @@ async function adminSetup(request, env) {
     await env.DB.prepare('INSERT INTO users (id,email,username,name,password_salt,password_hash,created_at,is_admin) VALUES (?,?,?,?,?,?,?,1)')
       .bind(crypto.randomUUID(), email, username, name, toBase64Url(salt), passwordHash, new Date().toISOString()).run();
   }
-  return adminSessionResponse(request, env);
+  await writeAdminAudit(env.DB, { event: 'setup', actor: username, ip: adminRequestIp(request), detail: 'Administrador configurado', userAgent: request.headers.get('user-agent') || '' });
+  return adminSessionResponse(request, env, username);
 }
 
 
@@ -480,12 +492,85 @@ async function reclassifyStoredProducts(db) {
   if (updates.length) await refreshCatalogMeta(db);
   return json({ ok: true, total: rows.length, updated: updates.length, unchanged, subcategoriesAssigned, subcategoriesUnassigned, unassignedSubcategoryExamples, ambiguousSubcategories, ambiguousExamples, unclassified: unclassifiedExamples, unclassifiedTotal: rows.length - updates.length - unchanged, counts, subcategoryCounts, unclassifiedExamples });
 }
+const ADMIN_COMMAND_ACTIONS = new Set(['summary', 'products', 'discounts', 'create_product', 'import_products', 'update_sku', 'import_images', 'missing_images', 'audit']);
+let adminAuditSchemaPromise;
+async function ensureAdminAuditSchema(db) {
+  if (!db) throw new Error('Falta vincular la base de datos D1 (DB).');
+  if (!adminAuditSchemaPromise) adminAuditSchemaPromise = (async () => {
+    await db.prepare("CREATE TABLE IF NOT EXISTS admin_audit_log (id TEXT PRIMARY KEY, event TEXT NOT NULL, actor TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', user_agent TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)").run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS admin_audit_created_idx ON admin_audit_log(created_at DESC)').run();
+    await db.prepare("CREATE TABLE IF NOT EXISTS admin_command_aliases (command TEXT PRIMARY KEY, action TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)").run();
+  })();
+  try { await adminAuditSchemaPromise; } catch (error) { adminAuditSchemaPromise = null; throw error; }
+}
+function adminRequestIp(request) {
+  return clean(request.headers.get('cf-connecting-ip') || '', 80) || 'No disponible';
+}
+async function writeAdminAudit(db, entry) {
+  try {
+    await ensureAdminAuditSchema(db);
+    const createdAt = new Date().toISOString();
+    await db.prepare('INSERT INTO admin_audit_log (id,event,actor,ip,detail,user_agent,created_at) VALUES (?,?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(), clean(entry.event, 40), clean(entry.actor, 160) || 'Administrador', clean(entry.ip, 80) || 'No disponible', clean(entry.detail, 240), clean(entry.userAgent, 220), createdAt).run();
+    const retentionCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    await db.prepare('DELETE FROM admin_audit_log WHERE created_at < ?').bind(retentionCutoff).run();
+    return true;
+  } catch (error) {
+    console.error('admin audit write failed:', error?.message || error);
+    return false;
+  }
+}
+async function adminReadAudit(db, url) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  await ensureAdminAuditSchema(db);
+  const retentionCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+  await db.prepare('DELETE FROM admin_audit_log WHERE created_at < ?').bind(retentionCutoff).run();
+  const limit = Math.min(150, Math.max(1, Math.floor(Number(url.searchParams.get('limit')) || 100)));
+  const rows = await db.prepare('SELECT id,event,actor,ip,detail,user_agent,created_at FROM admin_audit_log ORDER BY created_at DESC LIMIT ?').bind(limit).all();
+  return json({ entries: rows.results || [], retentionDays: 90 });
+}
+async function adminListCommandAliases(db) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  await ensureAdminAuditSchema(db);
+  const rows = await db.prepare('SELECT command,action,created_by,created_at FROM admin_command_aliases ORDER BY command COLLATE NOCASE LIMIT 100').all();
+  return json({ commands: rows.results || [] });
+}
+async function adminImportCommandAliases(db, body, actor) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  await ensureAdminAuditSchema(db);
+  const source = Array.isArray(body.commands) ? body.commands : [];
+  if (!source.length || source.length > 30) return json({ error: 'El archivo debe incluir entre 1 y 30 comandos.' }, 400);
+  const cleanCommands = [];
+  const seen = new Set();
+  for (const item of source) {
+    const command = clean(item?.command, 40).trim().toLocaleLowerCase('es');
+    const action = String(item?.action || '');
+    const normalized = command.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    if (!/^[\p{L}\p{N} _-]{2,40}$/u.test(command) || !ADMIN_COMMAND_ACTIONS.has(action) || seen.has(normalized)) return json({ error: 'Cada comando necesita un nombre único y una acción permitida.' }, 400);
+    seen.add(normalized);
+    cleanCommands.push({ command, action });
+  }
+  await db.batch(cleanCommands.map((item) => db.prepare('INSERT OR REPLACE INTO admin_command_aliases (command,action,created_by,created_at) VALUES (?,?,?,?)')
+    .bind(item.command, item.action, clean(actor, 160) || 'Administrador', new Date().toISOString())));
+  return json({ ok: true, imported: cleanCommands.length });
+}
+
 async function adminApi(request, url, env) {
   if (!(await verifyAdminSession(request, env))) return json({ error: 'Inicia sesión como administrador.' }, 401);
   let body = {};
   if (request.method !== 'GET') {
     body = await readJson(request, url.pathname.endsWith('/upload') ? 5_500_000 : 1_000_000);
     if (!body.csrf || body.csrf !== getCookie(request, 'admin_csrf')) return json({ error: 'La sesión expiró. Vuelve a iniciar sesión.' }, 403);
+  }
+  if (request.method === 'GET' && url.pathname === '/api/admin/audit') return adminReadAudit(env.DB, url);
+  if (request.method === 'GET' && url.pathname === '/api/admin/commands') return adminListCommandAliases(env.DB);
+  if (request.method === 'POST' && url.pathname === '/api/admin/commands/import') {
+    const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
+    return adminImportCommandAliases(env.DB, body, session?.actor || 'Administrador');
+  }
+  if (request.method === 'POST' && url.pathname === '/api/admin/audit/command') {
+    await writeAdminAudit(env.DB, { event: 'comando', actor: (await verifySignedToken(getCookie(request, 'admin_session'), env))?.actor || 'Administrador', ip: adminRequestIp(request), detail: clean(body.command, 120), userAgent: request.headers.get('user-agent') || '' });
+    return json({ ok: true });
   }
   if (request.method === 'GET' && url.pathname === '/api/admin/pricing/preview') return adminPricingPreview(env.DB);
   if (request.method === 'POST' && url.pathname === '/api/admin/pricing/preview-selected') return adminPricingPreviewSelected(env.DB, body);

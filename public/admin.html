@@ -430,6 +430,50 @@ html[data-theme="dark"] body:has(.admin-layout) .pagination .small-button:not(:d
 html[data-theme="dark"] body:has(.admin-layout) .pagination .small-button:disabled{color:#87928b!important}
 @media(max-width:700px){body:has(.admin-layout) .admin-main{width:100%;padding:16px 12px}body:has(.admin-layout) .admin-page-heading{padding-bottom:14px}body:has(.admin-layout) .pagination{align-items:flex-start;flex-direction:column}body:has(.admin-layout) .pagination>div{width:100%}body:has(.admin-layout) .pagination .small-button{flex:1}}
 </style>
+<style id="admin-command-console-style">
+body:has(.admin-layout) .admin-command-section{margin:22px 0;padding:clamp(18px,2.2vw,28px);border:1px solid var(--line);border-radius:18px;background:var(--canvas);box-shadow:0 8px 28px rgba(25,38,31,.055)}
+body:has(.admin-layout) .admin-command-grid{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);gap:14px}
+body:has(.admin-layout) .admin-command-card{min-width:0;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink)}
+body:has(.admin-layout) .admin-command-card-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+body:has(.admin-layout) .admin-command-card-heading>div{display:flex;align-items:center;gap:10px}
+body:has(.admin-layout) .admin-command-card-heading h3{margin:0;font-size:1.03rem;letter-spacing:-.02em}
+body:has(.admin-layout) .admin-command-badge{padding:5px 9px;border-radius:999px;background:#eaf6ef;color:#08744e;font-size:.72rem;font-weight:750}
+body:has(.admin-layout) .admin-command-output{display:grid;align-content:start;gap:6px;min-height:116px;max-height:220px;overflow:auto;padding:13px;border:1px solid #263a30;border-radius:11px;background:#101713;color:#d8e8dd;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.8rem}
+body:has(.admin-layout) .admin-command-output p{margin:0;color:inherit!important;line-height:1.55}
+body:has(.admin-layout) .admin-command-output code{color:#80d7aa}
+body:has(.admin-layout) .admin-command-form{display:flex;align-items:center;gap:9px;margin:10px 0 14px;padding:7px 8px 7px 12px;border:1px solid var(--line);border-radius:11px;background:var(--canvas)}
+body:has(.admin-layout) .admin-command-prompt{color:#11865e;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.76rem;font-weight:750;white-space:nowrap}
+body:has(.admin-layout) .admin-command-form input{flex:1;min-width:50px;min-height:37px;padding:7px;border:0!important;background:transparent!important;box-shadow:none!important}
+body:has(.admin-layout) .admin-command-form input:focus{outline:0}
+body:has(.admin-layout) .admin-command-form .button{min-height:37px;padding:8px 13px;border-radius:8px}
+body:has(.admin-layout) .admin-command-import{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:16px;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--canvas)}
+body:has(.admin-layout) .admin-command-import>div{display:grid;flex:1 1 180px;gap:3px}
+body:has(.admin-layout) .admin-command-import small{color:var(--muted);font-size:.77rem}
+body:has(.admin-layout) .admin-command-import .button{min-height:36px;padding:8px 11px;font-size:.76rem}
+body:has(.admin-layout) .admin-command-help{padding-top:2px}
+body:has(.admin-layout) .admin-command-help>strong{font-size:.82rem}
+body:has(.admin-layout) #admin-command-list{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0;padding:0;list-style:none}
+body:has(.admin-layout) #admin-command-list li{padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--canvas);color:var(--ink);font: .72rem ui-monospace,SFMono-Regular,Consolas,monospace}
+body:has(.admin-layout) .admin-command-help>small{display:block;color:var(--muted);font-size:.74rem;line-height:1.45}
+body:has(.admin-layout) .admin-audit-privacy{margin:0 0 12px;color:var(--muted);font-size:.8rem;line-height:1.45}
+body:has(.admin-layout) .admin-audit-table-wrap{max-height:440px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+body:has(.admin-layout) .admin-audit-table{width:100%;min-width:490px;border-collapse:collapse;font-size:.76rem}
+body:has(.admin-layout) .admin-audit-table th,body:has(.admin-layout) .admin-audit-table td{padding:10px 9px;text-align:left;vertical-align:top}
+body:has(.admin-layout) .admin-audit-table td{overflow-wrap:anywhere}
+body:has(.admin-layout) .admin-audit-table td:nth-child(3){font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+html[data-theme="dark"] body:has(.admin-layout) .admin-command-section{background:#151b17;border-color:#344039;box-shadow:0 12px 34px #0003}
+html[data-theme="dark"] body:has(.admin-layout) .admin-command-card{background:#1a211d;border-color:#344039;color:#edf2ef}
+html[data-theme="dark"] body:has(.admin-layout) .admin-command-badge{background:#173126;color:#83d7b4}
+html[data-theme="dark"] body:has(.admin-layout) .admin-command-form{background:#151b17;border-color:#344039}
+html[data-theme="dark"] body:has(.admin-layout) .admin-command-form input{color:#edf2ef!important}
+html[data-theme="dark"] body:has(.admin-layout) .admin-command-import{background:#151b17;border-color:#344039}
+html[data-theme="dark"] body:has(.admin-layout) #admin-command-list li{background:#202922;border-color:#344039;color:#edf2ef}
+html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table-wrap{border-color:#344039}
+html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table th{background:#151b17!important;color:#dce4de!important;border-color:#344039!important}
+html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table td{color:#edf2ef!important;border-color:#344039!important}
+@media(max-width:980px){body:has(.admin-layout) .admin-command-grid{grid-template-columns:1fr}}
+@media(max-width:600px){body:has(.admin-layout) .admin-command-section{padding:14px}body:has(.admin-layout) .admin-command-card{padding:13px}body:has(.admin-layout) .admin-command-form{flex-wrap:wrap}body:has(.admin-layout) .admin-command-form input{flex:1 1 50%}body:has(.admin-layout) .admin-command-form .button{flex:1}}
+</style>
 </head>
   <body>
     <header class="topbar">
@@ -480,6 +524,7 @@ html[data-theme="dark"] body:has(.admin-layout) .pagination .small-button:disabl
           <a href="#admin-dashboard" class="active" aria-current="page"><span class="side-icon">01</span><span>Resumen</span></a>
           <a href="#product-section"><span class="side-icon">02</span><span>Productos</span></a>
           <a href="#discount-section"><span class="side-icon">03</span><span>Descuentos</span></a>
+          <a href="#command-audit-section"><span class="side-icon">04</span><span>Comandos y registro</span></a>
 
         </nav>
         <div class="sidebar-foot"><span class="status-dot"></span> Panel de la tienda</div>
@@ -551,6 +596,33 @@ html[data-theme="dark"] body:has(.admin-layout) .pagination .small-button:disabl
           <tbody id="product-rows"></tbody>
         </table></div>
         <footer class="pagination"><span id="page-label">0 productos</span><div><button id="page-prev" class="small-button">Anterior</button><button id="page-next" class="small-button">Siguiente</button></div></footer>
+      </section>
+      <section id="command-audit-section" class="admin-command-section">
+        <header class="section-title"><span class="section-kicker">ADMINISTRACIÓN</span><h2>Comandos y registro</h2><p>Consulta accesos al panel, direcciones IP y acciones administrativas. La consola ejecuta solo acciones permitidas del panel.</p></header>
+        <div class="admin-command-grid">
+          <section class="admin-command-card admin-command-terminal" aria-label="Consola de comandos">
+            <div class="admin-command-card-heading"><div><span class="admin-tool-icon">›_</span><h3>Consola del panel</h3></div><span class="admin-command-badge">Modo seguro</span></div>
+            <div id="admin-command-output" class="admin-command-output" role="log" aria-live="polite"><p>Consola lista. Escribe <code>ayuda</code> para ver los comandos disponibles.</p></div>
+            <form id="admin-command-form" class="admin-command-form">
+              <label class="sr-only" for="admin-command-input">Comando</label><span aria-hidden="true" class="admin-command-prompt">alex@admin:~$</span>
+              <input id="admin-command-input" autocomplete="off" spellcheck="false" placeholder="Escribe un comando…" />
+              <button class="button" type="submit">Ejecutar</button>
+            </form>
+            <div class="admin-command-import">
+              <div><strong>Importar comandos</strong><small>Sube un JSON con alias para acciones permitidas.</small></div>
+              <label class="button secondary" for="admin-command-file">Importar archivo JSON</label>
+              <input id="admin-command-file" type="file" accept=".json,application/json" hidden />
+              <button id="admin-command-template" class="button secondary" type="button">Descargar plantilla</button>
+            </div>
+            <div class="admin-command-help"><strong>Comandos integrados</strong><ul id="admin-command-list"></ul><small>Los alias importados solo pueden apuntar a estas acciones. No se ejecuta CMD, JavaScript ni SQL.</small></div>
+          </section>
+          <section class="admin-command-card admin-audit-card" aria-label="Registro de actividad del administrador">
+            <div class="admin-command-card-heading"><div><span class="admin-tool-icon">◷</span><h3>Actividad reciente</h3></div><button id="admin-audit-refresh" class="button secondary" type="button">Actualizar</button></div>
+            <p class="admin-audit-privacy">Se registran accesos correctos, cierres y acciones del panel con su IP. Solo administradores ven estos datos y se eliminan después de 90 días.</p>
+            <div id="admin-audit-status" class="notice" role="status" aria-live="polite" hidden></div>
+            <div class="admin-audit-table-wrap"><table class="admin-audit-table"><thead><tr><th>Fecha</th><th>Usuario</th><th>IP</th><th>Evento</th></tr></thead><tbody id="admin-audit-rows"></tbody></table></div>
+          </section>
+        </div>
       </section>
       <section id="discount-section" class="discount-section">
         <header class="section-title"><span class="section-kicker">PROMOCIONES</span><h2>Descuentos automáticos</h2><p>Crea rebajas por categoría, subcategoría, producto o rango de precio. Se aplicará una sola regla automática por producto. Las rebajas ya importadas por producto se conservan; no se suman con las promociones generales.</p></header>
@@ -754,7 +826,7 @@ html[data-theme="dark"] body:has(.admin-layout) .pagination .small-button:disabl
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261227-zip-status-clarity" defer></script>
-    <script src="assets/js/admin.js?v=20261231-deferred-pricing-preview" defer></script>
+    <script src="assets/js/admin.js?v=20261231-console-audit-switch" defer></script>
     <script src="assets/js/bulk-products.js?v=20261231-importer-controls-v2" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261229-restore-generated-names" defer></script>
 
