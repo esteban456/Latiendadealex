@@ -536,6 +536,29 @@ html[data-theme="dark"] body:has(.admin-layout) .workspace-card{background:linea
  body:has(.admin-layout) .admin-side-nav a.active::after{top:auto;left:12px;right:12px;bottom:0;width:auto;height:3px}
 }
 </style>
+
+<style id="admin-live-security-style">
+body:has(.admin-layout) .admin-access-manager,body:has(.admin-layout) .admin-live-sessions-card{margin:0 0 14px}
+body:has(.admin-layout) .admin-access-copy{margin:0 0 14px;color:var(--muted)!important;font-size:.84rem;line-height:1.5}
+body:has(.admin-layout) .admin-user-create-form{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--canvas)}
+body:has(.admin-layout) .admin-user-create-form .form-grid{gap:0 14px}
+body:has(.admin-layout) .admin-user-create-form .field{margin-bottom:12px}
+body:has(.admin-layout) .admin-live-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px}
+body:has(.admin-layout) .admin-live-table{width:100%;min-width:490px;border-collapse:collapse;font-size:.8rem}
+body:has(.admin-layout) .admin-live-table th,body:has(.admin-layout) .admin-live-table td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+body:has(.admin-layout) .admin-live-table th{background:#f7f9f7!important;color:var(--muted)!important;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase}
+body:has(.admin-layout) .admin-live-table td{color:var(--ink)!important}
+body:has(.admin-layout) .admin-live-table td small{display:block;margin-top:3px;color:var(--muted)!important}
+body:has(.admin-layout) .admin-live-table tr:last-child td{border-bottom:0}
+body:has(.admin-layout) .admin-refresh-users{margin-top:10px}
+body:has(.admin-layout) .admin-live-table .small-button{min-height:32px;padding:6px 9px}
+body:has(.admin-layout) .admin-live-table .small-button.danger-text{color:#b42318!important}
+html[data-theme="dark"] body:has(.admin-layout) .admin-user-create-form{background:#151b17;border-color:#344039}
+html[data-theme="dark"] body:has(.admin-layout) .admin-live-table th{background:#151b17!important;color:#a5b0a9!important}
+html[data-theme="dark"] body:has(.admin-layout) .admin-live-table td{color:#edf2ef!important}
+html[data-theme="dark"] body:has(.admin-layout) .admin-live-table .small-button.danger-text{color:#ff9b9f!important}
+@media(max-width:640px){body:has(.admin-layout) .admin-user-create-form .form-grid{grid-template-columns:1fr}}
+</style>
 </head>
   <body>
     <header class="topbar">
@@ -666,6 +689,28 @@ html[data-theme="dark"] body:has(.admin-layout) .workspace-card{background:linea
       </section>
       <section id="command-audit-section" class="admin-command-section admin-tab-panel" data-admin-tab-panel="commands" role="tabpanel" hidden>
         <header class="section-title"><span class="section-kicker">ADMINISTRACIÓN</span><h2>Comandos y registro</h2><p>Consulta accesos al panel, direcciones IP y acciones administrativas. La consola ejecuta solo acciones permitidas del panel.</p></header>
+        <section id="admin-access-manager" class="admin-command-card admin-access-manager" hidden>
+          <div class="admin-command-card-heading"><div><span class="admin-tool-icon">♙</span><h3>Accesos de administrador</h3></div><span class="admin-command-badge">Solo administrador principal</span></div>
+          <p class="admin-access-copy">Crea una cuenta individual para cada persona. Las contraseñas se guardan con derivación criptográfica PBKDF2 y el acceso se puede revocar desde aquí.</p>
+          <form id="admin-user-create-form" class="admin-user-create-form">
+            <div class="form-grid">
+              <div class="field"><label for="admin-user-name">Nombre</label><input id="admin-user-name" maxlength="100" autocomplete="name" required /></div>
+              <div class="field"><label for="admin-user-username">Usuario</label><input id="admin-user-username" maxlength="30" minlength="3" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username" required /></div>
+              <div class="field"><label for="admin-user-email">Correo</label><input id="admin-user-email" type="email" maxlength="160" autocomplete="email" required /></div>
+              <div class="field"><label for="admin-user-password">Contraseña inicial</label><input id="admin-user-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required /><small class="subtle">Mínimo 12 caracteres. Compártela de forma privada.</small></div>
+            </div>
+            <div class="form-actions"><button class="button" type="submit">＋ Crear acceso</button></div>
+          </form>
+          <div id="admin-user-create-status" class="notice" role="status" aria-live="polite" hidden></div>
+          <div class="admin-live-table-wrap"><table class="admin-live-table"><thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Acceso</th></tr></thead><tbody id="admin-user-rows"></tbody></table></div>
+          <button id="admin-users-refresh" class="button secondary admin-refresh-users" type="button">Actualizar accesos</button>
+        </section>
+        <section class="admin-command-card admin-live-sessions-card" aria-label="Sesiones activas en el panel">
+          <div class="admin-command-card-heading"><div><span class="admin-tool-icon">◉</span><h3>Sesiones activas</h3></div><span id="admin-presence-count" class="admin-command-badge">Actualizando…</span></div>
+          <p class="admin-access-copy">Se actualiza mientras este panel permanece abierto. Al cerrar sesión se retira de inmediato. Si se cierra el navegador inesperadamente, la sesión caduca de la lista tras unos segundos sin actividad.</p>
+          <div id="admin-presence-status" class="notice" role="status" aria-live="polite" hidden></div>
+          <div class="admin-live-table-wrap"><table class="admin-live-table"><thead><tr><th>Cuenta y dispositivo</th><th>IP</th><th>Última actividad</th></tr></thead><tbody id="admin-presence-rows"></tbody></table></div>
+        </section>
         <div class="admin-command-grid">
           <section class="admin-command-card admin-command-terminal" aria-label="Consola de comandos">
             <div class="admin-command-card-heading"><div><span class="admin-tool-icon">›_</span><h3>Consola del panel</h3></div><span class="admin-command-badge">Modo seguro</span></div>
@@ -902,7 +947,7 @@ html[data-theme="dark"] body:has(.admin-layout) .workspace-card{background:linea
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261227-zip-status-clarity" defer></script>
-    <script src="assets/js/admin.js?v=20261231-admin-tabs-v1" defer></script>
+    <script src="assets/js/admin.js?v=20261231-admin-live-access-v1" defer></script>
     <script src="assets/js/bulk-products.js?v=20261231-importer-controls-v2" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261229-restore-generated-names" defer></script>
 
