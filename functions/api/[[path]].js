@@ -3011,7 +3011,7 @@ async function verifyExternalCredential(provider, token, env) {
 
 async function hashPassword(password, salt) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const result = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 210_000 }, key, 256);
+  const result = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100_000 }, key, 256);
   return toBase64Url(new Uint8Array(result));
 }
 async function verifyPassword(password, salt, expected) {
