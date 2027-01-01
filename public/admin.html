@@ -110,6 +110,7 @@
 
       .missing-images-toolbar{display:grid;grid-template-columns:minmax(180px,1fr) auto auto;gap:10px;align-items:end;margin:14px 0}.missing-images-toolbar label{grid-column:1/-1;font-weight:700}.missing-images-toolbar strong{white-space:nowrap;color:var(--muted);font-size:.9rem}.missing-images-toolbar input{min-width:0}.missing-images-toolbar .button{white-space:nowrap}.missing-images-toolbar+ .table-card{margin-top:10px}@media(max-width:650px){.missing-images-toolbar{grid-template-columns:1fr 1fr}.missing-images-toolbar label{grid-column:1/-1}.missing-images-toolbar input{grid-column:1/-1}.missing-images-toolbar strong{grid-column:1/-1}.missing-images-toolbar .button{grid-column:1/-1;width:100%}}.image-import-history-list{display:grid;gap:12px;max-height:62vh;overflow:auto;padding:2px}.image-import-record{padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff}.image-import-record-head{display:flex;align-items:center;justify-content:space-between;gap:14px}.image-import-record-head strong,.image-import-record-head small{display:block}.image-import-record-head small{margin-top:4px;color:var(--muted)}.image-import-record details{margin-top:10px}.image-import-record summary{cursor:pointer;color:var(--brand);font-weight:700}.image-import-products{display:grid;gap:8px;margin:10px 0 0;padding-left:22px}.image-import-products li small{display:block;color:var(--muted)}.image-import-pending{overflow-wrap:anywhere;padding:8px 10px;border:1px solid #f0c56b;border-radius:8px;background:#fff8e8}.image-import-pending small{line-height:1.45}html[data-theme="dark"] body:has(.admin-layout) .image-import-record{background:#1a211d;border-color:#344039;color:#edf2ef}html[data-theme="dark"] body:has(.admin-layout) .image-import-record-head small,html[data-theme="dark"] body:has(.admin-layout) .image-import-products li small{color:#a5b0a9}html[data-theme="dark"] body:has(.admin-layout) .image-import-pending{background:#332a1b;border-color:#735b29}@media(max-width:650px){.image-import-record-head{align-items:flex-start;flex-direction:column}.image-import-record-head .button{width:100%}}
   </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="assets/css/design-refresh.css?v=20261017-darkfix" />
     <link rel="stylesheet" href="assets/css/storefront.css?v=20261102-phone-templates" />
       <link rel="stylesheet" href="assets/css/motion-extra.css?v=20261126-soft" />
@@ -491,6 +492,50 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table td{color:#edf
 @media(max-width:980px){body:has(.admin-layout) .admin-command-grid{grid-template-columns:1fr}}
 @media(max-width:600px){body:has(.admin-layout) .admin-command-section{padding:14px}body:has(.admin-layout) .admin-command-card{padding:13px}body:has(.admin-layout) .admin-command-form{flex-wrap:wrap}body:has(.admin-layout) .admin-command-form input{flex:1 1 50%}body:has(.admin-layout) .admin-command-form .button{flex:1}}
 </style>
+
+<style id="admin-tabbed-refresh">
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap');
+body:has(.admin-layout){font-family:"DM Sans",Inter,"Segoe UI",Aptos,system-ui,sans-serif;letter-spacing:-.012em}
+body:has(.admin-layout) h1,body:has(.admin-layout) h2,body:has(.admin-layout) h3,body:has(.admin-layout) .brand{font-family:Manrope,"DM Sans",system-ui,sans-serif}
+body:has(.admin-layout) .admin-sidebar{position:sticky;top:0;align-self:start;height:calc(100vh - 72px);display:flex;flex-direction:column;background:linear-gradient(180deg,#fff 0%,#f8faf9 100%)!important}
+body:has(.admin-layout) .admin-side-nav{display:grid;gap:8px;margin-top:22px}
+body:has(.admin-layout) .admin-side-nav a{position:relative;overflow:hidden;padding:12px 13px;border:1px solid transparent;font-weight:700}
+body:has(.admin-layout) .admin-side-nav a .side-icon{display:grid;place-items:center;width:29px;height:29px;border-radius:9px;background:#eef2ef;color:#68766d;font-size:.7rem;font-weight:800}
+body:has(.admin-layout) .admin-side-nav a.active{border-color:#f1c5b6;background:linear-gradient(105deg,#fff1ea,#fffaf7)!important;color:#a83f22!important;box-shadow:0 7px 20px #a83f2210}
+body:has(.admin-layout) .admin-side-nav a.active .side-icon{background:#ed6c30;color:#fff}
+body:has(.admin-layout) .admin-side-nav a.active::after{content:"";position:absolute;right:0;top:12px;bottom:12px;width:3px;border-radius:5px;background:#ed6c30}
+body:has(.admin-layout) .admin-main{animation:adminPanelIn .3s ease both}
+body:has(.admin-layout) .admin-tab-panel{animation:adminPanelIn .24s ease both}
+body:has(.admin-layout) .admin-tab-panel[hidden]{display:none!important}
+body:has(.admin-layout) .admin-page-heading{position:relative;overflow:hidden;padding:clamp(20px,3vw,34px);border:1px solid #e8e9e5;border-radius:20px;background:radial-gradient(ellipse at 88% 8%,rgba(237,108,48,.14),transparent 36%),linear-gradient(135deg,#fff,#fbfcfa);box-shadow:0 14px 38px rgba(25,38,31,.06)}
+body:has(.admin-layout) .admin-page-heading::after{content:"";position:absolute;right:-60px;bottom:-130px;width:280px;height:280px;border:1px solid rgba(237,108,48,.11);border-radius:50%;box-shadow:0 0 0 32px rgba(237,108,48,.035),0 0 0 64px rgba(237,108,48,.025);pointer-events:none}
+body:has(.admin-layout) .admin-page-heading h1{font-weight:800}
+body:has(.admin-layout) .admin-stats{gap:14px;margin:18px 0}
+body:has(.admin-layout) .admin-stat{position:relative;overflow:hidden;min-height:118px;background:linear-gradient(145deg,#fff,#fbfcfa)!important}
+body:has(.admin-layout) .admin-stat::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:linear-gradient(#ed6c30,#f1b255)}
+body:has(.admin-layout) .admin-stat>strong{font-family:Manrope,sans-serif;font-size:clamp(1.7rem,3vw,2.2rem);font-weight:800}
+body:has(.admin-layout) .admin-workspaces{margin:16px 0 0}
+body:has(.admin-layout) .workspace-card{min-height:78px;border-radius:14px;background:linear-gradient(120deg,#fff,#f9fbfa)!important}
+body:has(.admin-layout) .admin-tab-panel>.section-title,.admin-tab-panel>.heading{margin-bottom:20px}
+html[data-theme="dark"] body:has(.admin-layout) .admin-sidebar{background:linear-gradient(180deg,#151b17,#111713)!important}
+html[data-theme="dark"] body:has(.admin-layout) .admin-side-nav a .side-icon{background:#263029;color:#a5b0a9}
+html[data-theme="dark"] body:has(.admin-layout) .admin-side-nav a.active{border-color:#663438;background:linear-gradient(105deg,#352023,#261b1d)!important;color:#ffb0b4!important;box-shadow:0 7px 22px #0002}
+html[data-theme="dark"] body:has(.admin-layout) .admin-side-nav a.active .side-icon{background:#e45d63;color:#fff}
+html[data-theme="dark"] body:has(.admin-layout) .admin-side-nav a.active::after{background:#e45d63}
+html[data-theme="dark"] body:has(.admin-layout) .admin-page-heading{border-color:#344039;background:radial-gradient(ellipse at 88% 8%,rgba(228,93,99,.12),transparent 36%),linear-gradient(135deg,#1b241e,#171d19)}
+html[data-theme="dark"] body:has(.admin-layout) .admin-stat{background:linear-gradient(145deg,#1c251f,#19211c)!important}
+html[data-theme="dark"] body:has(.admin-layout) .workspace-card{background:linear-gradient(120deg,#1b241e,#171d19)!important}
+@keyframes adminPanelIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){body:has(.admin-layout) .admin-main,body:has(.admin-layout) .admin-tab-panel{animation:none}}
+@media(max-width:760px){
+ body:has(.admin-layout) .admin-sidebar{position:static;align-self:auto;width:100%;height:auto;padding:10px 12px}
+ body:has(.admin-layout) .sidebar-caption,body:has(.admin-layout) .sidebar-foot{display:none}
+ body:has(.admin-layout) .admin-side-nav{display:flex;gap:7px;margin:0;overflow:auto;padding:3px 0}
+ body:has(.admin-layout) .admin-side-nav a{flex:0 0 auto;min-height:42px;margin:0;padding:6px 10px;gap:7px}
+ body:has(.admin-layout) .admin-side-nav a .side-icon{width:25px;height:25px}
+ body:has(.admin-layout) .admin-side-nav a.active::after{top:auto;left:12px;right:12px;bottom:0;width:auto;height:3px}
+}
+</style>
 </head>
   <body>
     <header class="topbar">
@@ -538,15 +583,16 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table td{color:#edf
       <aside class="admin-sidebar" aria-label="Secciones del panel">
         <div class="sidebar-caption">ADMIN</div>
         <nav class="admin-side-nav">
-          <a href="#admin-dashboard" class="active" aria-current="page"><span class="side-icon">01</span><span>Resumen</span></a>
-          <a href="#product-section"><span class="side-icon">02</span><span>Productos</span></a>
-          <a href="#discount-section"><span class="side-icon">03</span><span>Descuentos</span></a>
-          <a href="#command-audit-section"><span class="side-icon">04</span><span>Comandos y registro</span></a>
+          <a href="#admin-dashboard" role="tab" data-admin-tab="summary" class="active" aria-selected="true" aria-current="page"><span class="side-icon">01</span><span>Resumen</span></a>
+          <a href="#product-section" role="tab" data-admin-tab="products" aria-selected="false"><span class="side-icon">02</span><span>Productos</span></a>
+          <a href="#discount-section" role="tab" data-admin-tab="discounts" aria-selected="false"><span class="side-icon">03</span><span>Descuentos</span></a>
+          <a href="#command-audit-section" role="tab" data-admin-tab="commands" aria-selected="false"><span class="side-icon">04</span><span>Comandos</span></a>
 
         </nav>
         <div class="sidebar-foot"><span class="status-dot"></span> Panel de la tienda</div>
       </aside>
       <div class="admin-main wrap">
+      <section class="admin-tab-panel" data-admin-tab-panel="summary" role="tabpanel" id="admin-summary-panel">
       <section class="heading admin-page-heading" id="admin-dashboard">
         <div><h1>Gestión de la tienda</h1><p>Administra productos, fotos de categorías y la portada desde un solo lugar.</p></div>
         <div class="count"><strong id="admin-total">0</strong> productos en el catálogo</div>
@@ -557,7 +603,9 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table td{color:#edf
         <article class="admin-stat"><span>Sin imagen</span><strong id="stat-no-image">0</strong></article>
       </section>
       <div class="admin-workspaces"><a class="workspace-card" href="#product-section"><span class="workspace-icon">🛍️</span><span><strong>Catálogo y contenido</strong><small>Productos, categorías y portada de la tienda</small></span><b aria-hidden="true">→</b></a></div>
+      </section>
       <div id="admin-notice-app" class="notice" role="status" hidden></div>
+      <section class="admin-tab-panel" data-admin-tab-panel="products" role="tabpanel" id="admin-products-panel" hidden>
       <div id="product-section" class="product-section">
       <header class="section-title"><span class="section-kicker">CATALOGO</span><h2>Mis productos</h2><p>Busca un producto para editarlo o agrega uno nuevo.</p></header>
       <section class="toolbar admin-primary-actions"><label class="admin-search-label" for="product-search">Buscar un producto</label><input id="product-search" class="search" type="search" placeholder="Escribe el nombre del producto…" /><button id="new-product" class="button">＋ Agregar producto</button></section>
@@ -614,7 +662,9 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table td{color:#edf
         </table></div>
         <footer class="pagination"><span id="page-label">0 productos</span><div><button id="page-prev" class="small-button">Anterior</button><button id="page-next" class="small-button">Siguiente</button></div></footer>
       </section>
-      <section id="command-audit-section" class="admin-command-section">
+      </div>
+      </section>
+      <section id="command-audit-section" class="admin-command-section admin-tab-panel" data-admin-tab-panel="commands" role="tabpanel" hidden>
         <header class="section-title"><span class="section-kicker">ADMINISTRACIÓN</span><h2>Comandos y registro</h2><p>Consulta accesos al panel, direcciones IP y acciones administrativas. La consola ejecuta solo acciones permitidas del panel.</p></header>
         <div class="admin-command-grid">
           <section class="admin-command-card admin-command-terminal" aria-label="Consola de comandos">
@@ -653,17 +703,14 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table td{color:#edf
           </section>
         </div>
       </section>
-      <section id="discount-section" class="discount-section">
+      </section>
+      <section id="discount-section" class="discount-section admin-tab-panel" data-admin-tab-panel="discounts" role="tabpanel" hidden>
         <header class="section-title"><span class="section-kicker">PROMOCIONES</span><h2>Descuentos automáticos</h2><p>Crea rebajas por categoría, subcategoría, producto o rango de precio. Se aplicará una sola regla automática por producto. Las rebajas ya importadas por producto se conservan; no se suman con las promociones generales.</p></header>
         <div id="discount-rule-notice" class="notice" role="status" aria-live="polite" hidden></div>
         <div class="discount-toolbar"><div><strong id="discount-rules-count">0 promociones</strong><small>El precio normal queda guardado; la rebaja se calcula al mostrar el catálogo y al cobrar.</small></div><button id="discount-create" class="button" type="button">＋ Crear descuento</button></div>
         <div id="discount-rules-list" class="discount-rules-list"></div>
         <div id="discount-rules-empty" class="empty">Aún no tienes descuentos. Crea el primero cuando quieras lanzar una promoción.</div>
       </section>
-      </div>
-      
-      </section>
-
 
       </div>
     </main>
