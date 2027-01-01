@@ -648,12 +648,85 @@ async function adminSaveSourceFile(env, body, actor, request) {
   return json({ ok: true, path, sha: data.content?.sha || '', commit: data.commit?.sha || '', url: data.commit?.html_url || '' });
 }
 
+async function adminListUsers(db) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  await ensureAdminSchema({ DB: db });
+  const rows = await db.prepare("SELECT id,email,username,name,admin_role,created_at FROM users WHERE is_admin = 1 ORDER BY CASE WHEN admin_role = 'owner' THEN 0 ELSE 1 END, name COLLATE NOCASE LIMIT 100").all();
+  return json({ users: rows.results || [] });
+}
+async function adminCreateUser(db, body, claims, request) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const name = clean(body.name, 100);
+  const username = String(body.username || '').trim().toLowerCase();
+  const email = String(body.email || '').trim().toLowerCase();
+  const password = String(body.password || '');
+  if (!name) return json({ error: 'Escribe el nombre de la persona.' }, 400);
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) return json({ error: 'El usuario debe tener entre 3 y 30 caracteres.' }, 400);
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 160) return json({ error: 'Escribe un correo electrónico válido.' }, 400);
+  if (password.length < 12 || password.length > 128) return json({ error: 'La contraseña debe tener entre 12 y 128 caracteres.' }, 400);
+  await ensureAdminSchema({ DB: db });
+  const existing = await db.prepare('SELECT id FROM users WHERE email = ? OR username = ?').bind(email, username).first();
+  if (existing) return json({ error: 'Ese correo o usuario ya está registrado. Elige otros datos.' }, 409);
+  const id = crypto.randomUUID();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const passwordHash = await hashPassword(password, salt);
+  await db.prepare("INSERT INTO users (id,email,username,name,password_salt,password_hash,created_at,is_admin,admin_role) VALUES (?,?,?,?,?,?,?,1,'staff')")
+    .bind(id, email, username, name, toBase64Url(salt), passwordHash, new Date().toISOString()).run();
+  await writeAdminAudit(db, { event: 'admin creado', actor: claims.actor || 'Administrador', ip: adminRequestIp(request), detail: 'Acceso creado para ' + username, userAgent: request.headers.get('user-agent') || '' });
+  return json({ ok: true, user: { id, email, username, name, admin_role: 'staff' } }, 201);
+}
+async function adminRevokeUser(db, body, claims, request) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const userId = String(body.userId || '').trim();
+  if (!userId) return json({ error: 'Selecciona la cuenta a desactivar.' }, 400);
+  if (claims.userId && claims.userId === userId) return json({ error: 'No puedes desactivar tu propia cuenta desde esta sesión.' }, 409);
+  await ensureAdminSchema({ DB: db });
+  await ensureAdminSessionSchema(db);
+  const account = await db.prepare('SELECT id,username,email,admin_role,is_admin FROM users WHERE id = ?').bind(userId).first();
+  if (!account || !Number(account.is_admin)) return json({ error: 'La cuenta ya no tiene acceso al administrador.' }, 404);
+  if (account.admin_role === 'owner') {
+    const owners = await db.prepare("SELECT COUNT(*) AS total FROM users WHERE is_admin = 1 AND admin_role = 'owner'").first();
+    if (Number(owners?.total || 0) <= 1) return json({ error: 'No se puede desactivar al único administrador principal.' }, 409);
+  }
+  const now = new Date().toISOString();
+  await db.prepare('UPDATE users SET is_admin = 0 WHERE id = ?').bind(userId).run();
+  await db.prepare('UPDATE admin_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, userId).run();
+  await writeAdminAudit(db, { event: 'admin desactivado', actor: claims.actor || 'Administrador', ip: adminRequestIp(request), detail: 'Se revocó el acceso de ' + (account.username || account.email), userAgent: request.headers.get('user-agent') || '' });
+  return json({ ok: true });
+}
+async function adminListPresence(db, claims, request) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  await ensureAdminSessionSchema(db);
+  const now = Date.now();
+  const activeCutoff = new Date(now - 75_000).toISOString();
+  const stale = await db.prepare('SELECT id,actor,ip,last_seen FROM admin_sessions WHERE revoked_at IS NULL AND last_seen < ? ORDER BY last_seen DESC LIMIT 100').bind(activeCutoff).all();
+  for (const session of stale.results || []) {
+    const endedAt = new Date().toISOString();
+    const update = await db.prepare('UPDATE admin_sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').bind(endedAt, session.id).run();
+    if (Number(update?.meta?.changes || 0) > 0) {
+      await writeAdminAudit(db, { event: 'logout', actor: session.actor || 'Administrador', ip: session.ip || 'No disponible', detail: 'Sesión finalizada al salir del panel o por inactividad', userAgent: '' });
+    }
+  }
+  const rows = await db.prepare('SELECT id,actor,role,ip,user_agent,created_at,last_seen FROM admin_sessions WHERE revoked_at IS NULL AND last_seen >= ? ORDER BY last_seen DESC LIMIT 100').bind(activeCutoff).all();
+  return json({ sessions: rows.results || [], currentSessionId: claims?.sid || '', checkedAt: new Date().toISOString() });
+}
 async function adminApi(request, url, env) {
   if (!(await verifyAdminSession(request, env))) return json({ error: 'Inicia sesión como administrador.' }, 401);
   let body = {};
   if (request.method !== 'GET') {
     body = await readJson(request, url.pathname.endsWith('/upload') ? 5_500_000 : 1_000_000);
     if (!body.csrf || body.csrf !== getCookie(request, 'admin_csrf')) return json({ error: 'La sesión expiró. Vuelve a iniciar sesión.' }, 403);
+  }
+  if (url.pathname === '/api/admin/users' || url.pathname === '/api/admin/users/revoke') {
+    const claims = await activeAdminClaims(request, env);
+    if ((claims?.role || 'owner') !== 'owner') return json({ error: 'Solo el administrador principal puede gestionar accesos.' }, 403);
+    if (request.method === 'GET' && url.pathname === '/api/admin/users') return adminListUsers(env.DB);
+    if (request.method === 'POST' && url.pathname === '/api/admin/users') return adminCreateUser(env.DB, body, claims, request);
+    if (request.method === 'POST' && url.pathname === '/api/admin/users/revoke') return adminRevokeUser(env.DB, body, claims, request);
+  }
+  if (request.method === 'GET' && url.pathname === '/api/admin/presence') {
+    const claims = await activeAdminClaims(request, env);
+    return adminListPresence(env.DB, claims, request);
   }
   if (request.method === 'GET' && url.pathname === '/api/admin/source/files') {
     try { return await adminSourceFiles(env); } catch (error) { return json({ error: error.message || 'No se pudieron consultar los archivos.' }, 502); }
