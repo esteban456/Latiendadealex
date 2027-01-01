@@ -532,7 +532,7 @@ async function adminReadAudit(db, url) {
 async function adminListCommandAliases(db) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   await ensureAdminAuditSchema(db);
-  const rows = await db.prepare('SELECT command,action,created_by,created_at FROM admin_command_aliases WHERE action IN ('summary','discounts','audit','banner','category_images','create_category','create_subcategory','source_files') ORDER BY command COLLATE NOCASE LIMIT 100').all();
+  const rows = await db.prepare("SELECT command,action,created_by,created_at FROM admin_command_aliases WHERE action IN ('summary','discounts','audit','banner','category_images','create_category','create_subcategory','source_files') ORDER BY command COLLATE NOCASE LIMIT 100").all();
   return json({ commands: rows.results || [] });
 }
 async function adminImportCommandAliases(db, body, actor) {
