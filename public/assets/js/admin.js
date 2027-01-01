@@ -78,6 +78,12 @@ $('.admin-side-nav').addEventListener('click', (event) => {
   event.preventDefault();
   setAdminTab(link.dataset.adminTab);
 });
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('[data-admin-tab-open]');
+  if (!link) return;
+  event.preventDefault();
+  setAdminTab(link.dataset.adminTabOpen);
+});
 
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
