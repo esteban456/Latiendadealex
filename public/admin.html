@@ -696,13 +696,12 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-live-table .small-button.
             <div class="form-grid">
               <div class="field"><label for="admin-user-name">Nombre</label><input id="admin-user-name" maxlength="100" autocomplete="name" required /></div>
               <div class="field"><label for="admin-user-username">Usuario</label><input id="admin-user-username" maxlength="30" minlength="3" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username" required /></div>
-              <div class="field"><label for="admin-user-email">Correo</label><input id="admin-user-email" type="email" maxlength="160" autocomplete="email" required /></div>
               <div class="field"><label for="admin-user-password">Contraseña inicial</label><input id="admin-user-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required /><small class="subtle">Mínimo 12 caracteres. Compártela de forma privada.</small></div>
             </div>
             <div class="form-actions"><button class="button" type="submit">＋ Crear acceso</button></div>
           </form>
           <div id="admin-user-create-status" class="notice" role="status" aria-live="polite" hidden></div>
-          <div class="admin-live-table-wrap"><table class="admin-live-table"><thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Acceso</th></tr></thead><tbody id="admin-user-rows"></tbody></table></div>
+          <div class="admin-live-table-wrap"><table class="admin-live-table"><thead><tr><th>Usuario</th><th>Rol</th><th>Acceso</th></tr></thead><tbody id="admin-user-rows"></tbody></table></div>
           <button id="admin-users-refresh" class="button secondary admin-refresh-users" type="button">Actualizar accesos</button>
         </section>
         <section class="admin-command-card admin-live-sessions-card" aria-label="Sesiones activas en el panel">
@@ -947,7 +946,7 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-live-table .small-button.
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261227-zip-status-clarity" defer></script>
-    <script src="assets/js/admin.js?v=20261231-admin-live-access-v2" defer></script>
+    <script src="assets/js/admin.js?v=20261231-admin-no-email-v1" defer></script>
     <script src="assets/js/bulk-products.js?v=20261231-importer-controls-v2" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261229-restore-generated-names" defer></script>
 
