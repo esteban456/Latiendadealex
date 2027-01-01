@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const categoryOptions = ['Navidad'];
-const state = { csrf: '', offset: 0, limit: 50, total: 0, search: '', category: '', subcategory: '', filter: '', categories: [], subcategories: [], uploadingImage: false };
+const state = { csrf: '', offset: 0, limit: 50, total: 0, search: '', category: '', subcategory: '', filter: '', categories: [], subcategories: [], uploadingImage: false, adminRole: 'owner' };
 const adminThemeToggle = $('#admin-theme-toggle');
 let adminTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 function paintAdminTheme() {
@@ -128,7 +128,43 @@ async function request(path, options = {}) {
   return data;
 }
 
+let adminHeartbeatTimer = null;
+let adminLiveRefreshTimer = null;
+let adminLoggedIn = false;
+function stopAdminLiveUpdates() {
+  adminLoggedIn = false;
+  clearInterval(adminHeartbeatTimer);
+  clearInterval(adminLiveRefreshTimer);
+  adminHeartbeatTimer = null;
+  adminLiveRefreshTimer = null;
+}
+function startAdminLiveUpdates() {
+  adminLoggedIn = true;
+  clearInterval(adminHeartbeatTimer);
+  clearInterval(adminLiveRefreshTimer);
+  const heartbeat = async () => {
+    try {
+      const session = await request('/api/admin/session');
+      if (!session.authenticated) {
+        stopAdminLiveUpdates();
+        state.csrf = '';
+        showLogin();
+        notice('La sesión del administrador terminó o fue revocada.', 'error');
+        return;
+      }
+    } catch { /* se conserva la vista durante interrupciones breves de red */ }
+  };
+  heartbeat();
+  adminHeartbeatTimer = setInterval(heartbeat, 15000);
+  adminLiveRefreshTimer = setInterval(() => {
+    if (!adminLoggedIn || appView.hidden || $('#command-audit-section').hidden) return;
+    refreshAdminAudit(true);
+    refreshAdminPresence(true);
+    if (state.adminRole === 'owner') refreshAdminUsers(true);
+  }, 8000);
+}
 function showLogin() {
+  stopAdminLiveUpdates();
   authView.hidden = false;
   appView.hidden = true;
   $('#admin-choice-view').hidden = true;
@@ -183,6 +219,8 @@ async function openPanel() {
     const session = await request('/api/admin/session');
     if (session.authenticated) {
       state.csrf = session.csrf || '';
+      state.adminRole = session.role === 'staff' ? 'staff' : 'owner';
+      startAdminLiveUpdates();
       return showAdminChoice();
     }
     if (session.setupRequired) return showSetup();
@@ -276,6 +314,8 @@ $('#login-form').addEventListener('submit', async (event) => {
       body: JSON.stringify({ identifier: $('#admin-identifier').value.trim(), password: $('#admin-password').value }),
     });
     state.csrf = data.csrf;
+    state.adminRole = data.role === 'staff' ? 'staff' : 'owner';
+    startAdminLiveUpdates();
     notice('');
     showAdminChoice();
   } catch (error) { notice(error.message, 'error'); }
@@ -295,6 +335,8 @@ $('#setup-form').addEventListener('submit', async (event) => {
       }),
     });
     state.csrf = data.csrf;
+    state.adminRole = data.role === 'staff' ? 'staff' : 'owner';
+    startAdminLiveUpdates();
     notice('');
     showAdminChoice();
   } catch (error) { notice(error.message, 'error'); }
@@ -308,6 +350,7 @@ $('#open-content-admin').addEventListener('click', async (event) => {
 $('#switch-admin-panel').addEventListener('click', () => showAdminChoice());
 
 $('#logout-button').addEventListener('click', async () => {
+  stopAdminLiveUpdates();
   try { await request('/api/admin/logout', { method: 'POST' }); } catch { /* limpiar la vista igualmente */ }
   $('#admin-password').value = '';
   showLogin();
@@ -1595,13 +1638,55 @@ function renderAdminAuditEntries(entries) {
     return '<tr><td>' + escapeHtml(dateLabel) + '</td><td>' + escapeHtml(entry.actor || 'Administrador') + '</td><td title="' + escapeHtml(entry.user_agent || '') + '">' + escapeHtml(entry.ip || 'No disponible') + '</td><td><strong>' + escapeHtml(entry.event || '') + '</strong><small class="admin-audit-detail">' + escapeHtml(entry.detail || '') + '</small></td></tr>';
   }).join('') : '<tr><td colspan="4">Todavía no hay actividad registrada.</td></tr>';
 }
-async function refreshAdminAudit() {
-  showAdminAuditStatus('Actualizando actividad…');
+async function refreshAdminAudit(silent = false) {
+  if (!silent) showAdminAuditStatus('Actualizando actividad…');
   try {
     const data = await request('/api/admin/audit?limit=100');
     renderAdminAuditEntries(data.entries || []);
-    showAdminAuditStatus('Registro actualizado.', 'success');
-  } catch (error) { showAdminAuditStatus(error.message || 'No se pudo actualizar el registro.', 'error'); }
+    if (!silent) showAdminAuditStatus('Registro actualizado.', 'success');
+  } catch (error) { if (!silent) showAdminAuditStatus(error.message || 'No se pudo actualizar el registro.', 'error'); }
+}
+function formatAdminDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'medium' });
+}
+function renderAdminPresence(sessions = []) {
+  const rows = $('#admin-presence-rows');
+  const badge = $('#admin-presence-count');
+  if (!rows || !badge) return;
+  badge.textContent = sessions.length + (sessions.length === 1 ? ' sesión conectada' : ' sesiones conectadas');
+  rows.innerHTML = sessions.length ? sessions.map((session) => {
+    const ua = String(session.user_agent || '').slice(0, 160);
+    return '<tr><td><strong>' + escapeHtml(session.actor || 'Administrador') + '</strong><small>' + escapeHtml(session.role === 'owner' ? 'Principal' : 'Administrador') + ' · ' + escapeHtml(ua || 'Dispositivo no identificado') + '</small></td><td>' + escapeHtml(session.ip || 'No disponible') + '</td><td>' + escapeHtml(formatAdminDate(session.last_seen)) + '</td></tr>';
+  }).join('') : '<tr><td colspan="3">No hay sesiones activas en este momento.</td></tr>';
+}
+async function refreshAdminPresence(silent = false) {
+  try {
+    const data = await request('/api/admin/presence');
+    renderAdminPresence(data.sessions || []);
+  } catch (error) {
+    if (!silent) {
+      const status = $('#admin-presence-status');
+      if (status) { status.textContent = error.message || 'No se pudieron cargar las sesiones.'; status.className = 'notice error'; status.hidden = false; }
+    }
+  }
+}
+function renderAdminUsers(users = []) {
+  const rows = $('#admin-user-rows');
+  if (!rows) return;
+  rows.innerHTML = users.length ? users.map((user) => '<tr><td><strong>' + escapeHtml(user.name || user.username || 'Administrador') + '</strong><small>@' + escapeHtml(user.username || '') + '</small></td><td>' + escapeHtml(user.email || '') + '</td><td>' + escapeHtml(user.admin_role === 'owner' ? 'Principal' : 'Administrador') + '</td><td>' + (user.admin_role === 'owner' ? '<span class="admin-command-badge">Protegido</span>' : '<button type="button" class="small-button danger-text" data-revoke-admin="' + escapeHtml(user.id) + '" data-admin-name="' + escapeHtml(user.username || user.email || '') + '">Revocar</button>') + '</td></tr>').join('') : '<tr><td colspan="4">No hay accesos de administrador registrados.</td></tr>';
+}
+async function refreshAdminUsers(silent = false) {
+  const manager = $('#admin-access-manager');
+  if (state.adminRole !== 'owner' || !manager) return;
+  manager.hidden = false;
+  try {
+    const data = await request('/api/admin/users');
+    renderAdminUsers(data.users || []);
+  } catch (error) {
+    const status = $('#admin-user-create-status');
+    if (!silent && status) { status.textContent = error.message || 'No se pudieron consultar los accesos.'; status.className = 'notice error'; status.hidden = false; }
+  }
 }
 async function loadAdminSourceFiles() {
   if (!sourceSelect) return;
@@ -1764,7 +1849,60 @@ if (commandForm) commandForm.addEventListener('submit', (event) => {
 $('#admin-audit-refresh')?.addEventListener('click', refreshAdminAudit);
 $('.admin-side-nav')?.addEventListener('click', (event) => {
   const link = event.target.closest('a[href="#command-audit-section"]');
-  if (link) loadAdminCommandData();
+  if (link) {
+    loadAdminCommandData();
+    refreshAdminPresence();
+    if (state.adminRole === 'owner') refreshAdminUsers();
+  }
+});
+$('#admin-users-refresh')?.addEventListener('click', () => refreshAdminUsers());
+$('#admin-user-create-form')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const status = $('#admin-user-create-status');
+  status.hidden = true;
+  const submit = event.currentTarget.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const data = await request('/api/admin/users', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        csrf: state.csrf,
+        name: $('#admin-user-name').value.trim(),
+        username: $('#admin-user-username').value.trim(),
+        email: $('#admin-user-email').value.trim(),
+        password: $('#admin-user-password').value,
+      }),
+    });
+    event.currentTarget.reset();
+    status.textContent = 'Acceso creado para ' + (data.user?.username || 'la persona') + '. La contraseña no se vuelve a mostrar.';
+    status.className = 'notice';
+    status.hidden = false;
+    await refreshAdminUsers(true);
+  } catch (error) {
+    status.textContent = error.message || 'No se pudo crear el acceso.';
+    status.className = 'notice error';
+    status.hidden = false;
+  } finally { submit.disabled = false; }
+});
+$('#admin-user-rows')?.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-revoke-admin]');
+  if (!button) return;
+  const username = button.dataset.adminName || 'esta cuenta';
+  if (!confirm('¿Revocar el acceso de ' + username + '? Se cerrarán también sus sesiones activas.')) return;
+  button.disabled = true;
+  try {
+    await request('/api/admin/users/revoke', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csrf: state.csrf, userId: button.dataset.revokeAdmin }),
+    });
+    await refreshAdminUsers(true);
+    await refreshAdminPresence(true);
+  } catch (error) {
+    const status = $('#admin-user-create-status');
+    status.textContent = error.message || 'No se pudo revocar el acceso.';
+    status.className = 'notice error';
+    status.hidden = false;
+  } finally { button.disabled = false; }
 });
 $('#admin-command-template')?.addEventListener('click', () => {
   const template = { commands: [
