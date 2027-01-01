@@ -658,23 +658,23 @@ async function adminCreateUser(db, body, claims, request) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const name = clean(body.name, 100);
   const username = String(body.username || '').trim().toLowerCase();
-  const email = String(body.email || '').trim().toLowerCase();
+  const email = username ? username + '@admin.invalid' : '';
   const password = String(body.password || '');
   if (!name) return json({ error: 'Escribe el nombre de la persona.' }, 400);
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) return json({ error: 'El usuario debe tener entre 3 y 30 caracteres.' }, 400);
   if (password.length < 12 || password.length > 128) return json({ error: 'La contraseña debe tener entre 12 y 128 caracteres.' }, 400);
   await ensureAdminSchema({ DB: db });
   const existing = await db.prepare('SELECT id FROM users WHERE email = ? OR username = ?').bind(email, username).first();
-  if (existing) return json({ error: 'Ese correo o usuario ya está registrado. Elige otros datos.' }, 409);
+  if (existing) return json({ error: 'Ese usuario ya está registrado. Elige otro nombre.' }, 409);
   const id = crypto.randomUUID();
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const passwordHash = await hashPassword(password, salt);
   await db.prepare("INSERT INTO users (id,email,username,name,password_salt,password_hash,created_at,is_admin,admin_role) VALUES (?,?,?,?,?,?,?,1,'staff')")
     .bind(id, email, username, name, toBase64Url(salt), passwordHash, new Date().toISOString()).run();
   await writeAdminAudit(db, { event: 'admin creado', actor: claims.actor || 'Administrador', ip: adminRequestIp(request), detail: 'Acceso creado para ' + username, userAgent: request.headers.get('user-agent') || '' });
-  return json({ ok: true, user: { id, email, username, name, admin_role: 'staff' } }, 201);
+  return json({ ok: true, user: { id, username, name, admin_role: 'staff' } }, 201);
 }
-ync function adminRevokeUser(db, body, claims, request) {
+async function adminRevokeUser(db, body, claims, request) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const userId = String(body.userId || '').trim();
   if (!userId) return json({ error: 'Selecciona la cuenta a desactivar.' }, 400);
