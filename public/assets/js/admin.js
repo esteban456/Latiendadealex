@@ -144,7 +144,9 @@ async function request(path, options = {}) {
   try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
   if (!response.ok) {
     const excerpt = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
-    throw new Error('HTTP ' + response.status + ': ' + String(data.error || excerpt || 'El servidor no devolvió detalles del error.'));
+    const message = String(data.error || excerpt || 'El servidor no devolvió detalles del error.');
+    const detail = data.detail ? ' — ' + String(data.detail).slice(0, 240) : '';
+    throw new Error('HTTP ' + response.status + ': ' + message + detail);
   }
   return data;
 }
