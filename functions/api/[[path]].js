@@ -2984,7 +2984,8 @@ async function verifyUserSession(request, env) {
 async function activeAdminClaims(request, env, touch = false) {
   const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
   if (session?.admin !== true || Number(session.exp) <= Date.now()) return null;
-  if (!session.sid || !env.DB) return session;
+  if (!session.sid) return null;
+  if (!env.DB) return session;
   try {
     await ensureAdminSessionSchema(env.DB);
     const row = await env.DB.prepare('SELECT revoked_at FROM admin_sessions WHERE id = ?').bind(session.sid).first();
