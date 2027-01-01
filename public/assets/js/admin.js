@@ -1856,6 +1856,7 @@ $('.admin-side-nav')?.addEventListener('click', (event) => {
   }
 });
 $('#admin-users-refresh')?.addEventListener('click', () => refreshAdminUsers());
+$('#admin-presence-refresh')?.addEventListener('click', () => refreshAdminPresence());
 $('#admin-user-create-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const status = $('#admin-user-create-status');
