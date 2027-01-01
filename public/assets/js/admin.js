@@ -56,6 +56,27 @@ let productImages = [];
 const authView = $('#admin-login-view');
 const appView = $('#admin-app');
 const productForm = $('#product-form');
+document.querySelectorAll('input[type="password"]').forEach((input) => {
+  const wrapper = document.createElement('span');
+  wrapper.className = 'password-visibility';
+  input.parentNode.insertBefore(wrapper, input);
+  wrapper.appendChild(input);
+  const toggle = document.createElement('button');
+  toggle.className = 'password-visibility-toggle';
+  toggle.type = 'button';
+  toggle.setAttribute('aria-label', 'Mostrar contraseña');
+  toggle.setAttribute('aria-pressed', 'false');
+  toggle.title = 'Mostrar contraseña';
+  toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.2 12s3.5-6.2 9.8-6.2S21.8 12 21.8 12 18.3 18.2 12 18.2 2.2 12 2.2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+  toggle.addEventListener('click', () => {
+    const showing = input.type === 'password';
+    input.type = showing ? 'text' : 'password';
+    toggle.setAttribute('aria-label', showing ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    toggle.setAttribute('aria-pressed', String(showing));
+    toggle.title = showing ? 'Ocultar contraseña' : 'Mostrar contraseña';
+  });
+  wrapper.appendChild(toggle);
+});
 const editor = $('#product-editor');
 
 function setAdminTab(name) {
