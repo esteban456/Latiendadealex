@@ -708,6 +708,7 @@ async function adminRevokeUser(db, body, claims, request) {
   if (claims.userId && claims.userId === userId) return json({ error: 'No puedes desactivar tu propia cuenta desde esta sesión.' }, 409);
   await ensureAdminSchema({ DB: db });
   await ensureAdminSessionSchema(db);
+  await ensureAdminStaffSchema(db);
   const isStaffAccount = userId.startsWith('staff:');
   const accountId = isStaffAccount ? userId.slice(6) : userId;
   const account = isStaffAccount
