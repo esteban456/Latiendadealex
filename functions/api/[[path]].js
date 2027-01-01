@@ -45,7 +45,7 @@ export async function onRequest(context) {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       const response = await adminApi(request, url, env);
-      if (request.method !== 'GET' && response.ok && url.pathname !== '/api/admin/audit/command') {
+      if (request.method !== 'GET' && response.ok && url.pathname !== '/api/admin/audit/command' && url.pathname !== '/api/admin/commands/execute') {
         const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
         if (session?.admin) await writeAdminAudit(env.DB, { event: 'acción', actor: session.actor || 'Administrador', ip: adminRequestIp(request), detail: (request.method + ' ' + url.pathname).slice(0, 180), userAgent: request.headers.get('user-agent') || '' });
       }
@@ -555,12 +555,81 @@ async function adminImportCommandAliases(db, body, actor) {
   return json({ ok: true, imported: cleanCommands.length });
 }
 
+async function executeAdminProductCommand(db, body, actor, request) {
+  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
+  const command = clean(body.command, 6000).trim();
+  const toggle = command.match(/^producto\s+(\S+)\s+(activar|desactivar)$/i);
+  const nameMatch = command.match(/^producto\s+(\S+)\s+nombre\s+(.+)$/i);
+  const descriptionMatch = command.match(/^producto\s+(\S+)\s+descripci[oó]n\s+(.+)$/i);
+  const priceMatch = command.match(/^producto\s+(\S+)\s+precio(?:\s+(contado|credito|cr[eé]dito))?\s+([\d.,]+)$/i);
+  if (!toggle && !nameMatch && !descriptionMatch && !priceMatch) {
+    return json({ error: 'Comando de modificación no válido. Usa: producto <SKU> activar|desactivar, nombre <texto>, descripcion <texto>, o precio [contado|credito] <valor>.' }, 400);
+  }
+  const sku = clean((toggle || nameMatch || descriptionMatch || priceMatch)[1], 120).trim().toUpperCase();
+  const query = await db.prepare("SELECT id,data FROM products WHERE UPPER(TRIM(json_extract(data,'$.sku')))=? OR UPPER(TRIM(json_extract(data,'$.reference')))=? OR UPPER(TRIM(id))=? LIMIT 2").bind(sku, sku, sku).all();
+  const matches = query.results || [];
+  if (!matches.length) return json({ error: 'No encontré un producto con ese SKU o referencia.' }, 404);
+  if (matches.length > 1) return json({ error: 'Ese código coincide con más de un producto. Usa el ID único del producto.' }, 409);
+  const product = JSON.parse(matches[0].data);
+  const id = matches[0].id;
+  let summary = '';
+  if (toggle) {
+    const active = toggle[2].toLowerCase() === 'activar';
+    product.active = active;
+    product.available = active;
+    if (Array.isArray(product.variants)) product.variants = product.variants.map((variant) => ({ ...variant, available: active }));
+    summary = (active ? 'Activado ' : 'Desactivado ') + product.name;
+  } else if (nameMatch) {
+    const name = clean(nameMatch[2], 200).trim();
+    if (!name) return json({ error: 'Escribe un nombre de producto.' }, 400);
+    product.name = name;
+    product.slug = normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 160);
+    summary = 'Nombre actualizado para ' + sku;
+  } else if (descriptionMatch) {
+    product.description = clean(descriptionMatch[2], 5000).trim();
+    summary = 'Descripción actualizada para ' + sku;
+  } else {
+    const amount = Number(priceMatch[3].replace(/[.,]/g, ''));
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000_000) return json({ error: 'Escribe un precio entero válido en pesos colombianos.' }, 400);
+    const payment = (priceMatch[2] || 'contado').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const variants = Array.isArray(product.variants) ? product.variants.map((variant) => ({ ...variant })) : [];
+    if (payment === 'credito') {
+      let variant = variants.find((item) => /cr[eé]dito/i.test(String(item.label || '')));
+      if (!variant) {
+        variant = { sku: (clean(product.sku || sku, 120) + '-credito').slice(0, 150), label: 'CRÉDITO', available: product.active !== false };
+        variants.push(variant);
+      }
+      variant.price = amount;
+      product.maxPrice = amount;
+      product.variants = variants;
+      summary = 'Precio a crédito actualizado a ' + amount.toLocaleString('es-CO');
+    } else {
+      let variant = variants.find((item) => /contado|precio único|precio unico/i.test(String(item.label || '')));
+      if (!variant && variants.length) variant = variants[0];
+      if (variant) variant.price = amount;
+      product.price = amount;
+      if (Number(product.maxPrice || 0) < amount) product.maxPrice = amount;
+      if (variants.length) product.variants = variants;
+      summary = 'Precio de contado actualizado a ' + amount.toLocaleString('es-CO');
+    }
+  }
+  product.updatedAt = new Date().toISOString();
+  await db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(JSON.stringify(product), id).run();
+  await refreshCatalogMeta(db);
+  await writeAdminAudit(db, { event: 'comando', actor, ip: adminRequestIp(request), detail: clean(command, 240), userAgent: request.headers.get('user-agent') || '' });
+  return json({ ok: true, id, name: product.name, summary });
+}
+
 async function adminApi(request, url, env) {
   if (!(await verifyAdminSession(request, env))) return json({ error: 'Inicia sesión como administrador.' }, 401);
   let body = {};
   if (request.method !== 'GET') {
     body = await readJson(request, url.pathname.endsWith('/upload') ? 5_500_000 : 1_000_000);
     if (!body.csrf || body.csrf !== getCookie(request, 'admin_csrf')) return json({ error: 'La sesión expiró. Vuelve a iniciar sesión.' }, 403);
+  }
+  if (request.method === 'POST' && url.pathname === '/api/admin/commands/execute') {
+    const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
+    return executeAdminProductCommand(env.DB, body, session?.actor || 'Administrador', request);
   }
   if (request.method === 'GET' && url.pathname === '/api/admin/audit') return adminReadAudit(env.DB, url);
   if (request.method === 'GET' && url.pathname === '/api/admin/commands') return adminListCommandAliases(env.DB);

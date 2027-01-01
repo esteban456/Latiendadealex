@@ -1518,6 +1518,8 @@ const adminBuiltinCommandLabels = [
   'ayuda', 'resumen', 'productos', 'descuentos', 'crear producto',
   'importar productos', 'actualizar sku', 'importar imagenes',
   'sin imagen', 'registro', 'buscar <texto>',
+  'producto <SKU> activar|desactivar', 'producto <SKU> nombre <texto>',
+  'producto <SKU> descripcion <texto>', 'producto <SKU> precio contado|credito <valor>',
 ];
 function normalizeAdminCommand(value) {
   return String(value || '').trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
@@ -1611,9 +1613,18 @@ async function executeAdminCommand(rawValue) {
     };
     action = builtins[normalized] || importedAdminCommands.find((item) => normalizeAdminCommand(item.command) === normalized)?.action || '';
   }
+  if (!action && normalized.startsWith('producto ')) action = 'product_modify';
   if (!action) return writeAdminConsole('Comando no reconocido. Escribe ayuda para ver la lista.');
   try {
-    if (action === 'search') {
+    if (action === 'product_modify') {
+      const result = await request('/api/admin/commands/execute', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csrf: state.csrf, command: raw }),
+      });
+      writeAdminConsole(result.summary || 'Cambio guardado para ' + result.name + '.');
+      await loadProducts();
+      if (commandAuditSection?.dataset.loaded === 'yes') refreshAdminAudit();
+    } else if (action === 'search') {
       $('#product-search').value = searchText;
       $('#product-search').dispatchEvent(new Event('input', { bubbles: true }));
       $('#product-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
