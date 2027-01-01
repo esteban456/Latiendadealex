@@ -50,7 +50,7 @@ export async function onRequest(context) {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       const response = await adminApi(request, url, env);
-      if (request.method !== 'GET' && response.ok && url.pathname !== '/api/admin/audit/command' && url.pathname !== '/api/admin/source/save') {
+      if (request.method !== 'GET' && response.ok && url.pathname !== '/api/admin/audit/command' && url.pathname !== '/api/admin/source/save' && !url.pathname.startsWith('/api/admin/users')) {
         const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
         if (session?.admin) await writeAdminAudit(env.DB, { event: 'acción', actor: session.actor || 'Administrador', ip: adminRequestIp(request), detail: (request.method + ' ' + url.pathname).slice(0, 180), userAgent: request.headers.get('user-agent') || '' });
       }
