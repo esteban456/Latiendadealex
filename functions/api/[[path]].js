@@ -651,7 +651,7 @@ async function adminSaveSourceFile(env, body, actor, request) {
 async function adminListUsers(db) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   await ensureAdminSchema({ DB: db });
-  const rows = await db.prepare("SELECT id,email,username,name,admin_role,created_at FROM users WHERE is_admin = 1 ORDER BY CASE WHEN admin_role = 'owner' THEN 0 ELSE 1 END, name COLLATE NOCASE LIMIT 100").all();
+  const rows = await db.prepare("SELECT id,username,name,admin_role,created_at FROM users WHERE is_admin = 1 ORDER BY CASE WHEN admin_role = 'owner' THEN 0 ELSE 1 END, name COLLATE NOCASE LIMIT 100").all();
   return json({ users: rows.results || [] });
 }
 async function adminCreateUser(db, body, claims, request) {
@@ -662,7 +662,6 @@ async function adminCreateUser(db, body, claims, request) {
   const password = String(body.password || '');
   if (!name) return json({ error: 'Escribe el nombre de la persona.' }, 400);
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) return json({ error: 'El usuario debe tener entre 3 y 30 caracteres.' }, 400);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) return json({ error: 'Escribe un correo electrónico válido.' }, 400);
   if (password.length < 12 || password.length > 128) return json({ error: 'La contraseña debe tener entre 12 y 128 caracteres.' }, 400);
   await ensureAdminSchema({ DB: db });
   const existing = await db.prepare('SELECT id FROM users WHERE email = ? OR username = ?').bind(email, username).first();
@@ -675,7 +674,7 @@ async function adminCreateUser(db, body, claims, request) {
   await writeAdminAudit(db, { event: 'admin creado', actor: claims.actor || 'Administrador', ip: adminRequestIp(request), detail: 'Acceso creado para ' + username, userAgent: request.headers.get('user-agent') || '' });
   return json({ ok: true, user: { id, email, username, name, admin_role: 'staff' } }, 201);
 }
-async function adminRevokeUser(db, body, claims, request) {
+ync function adminRevokeUser(db, body, claims, request) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const userId = String(body.userId || '').trim();
   if (!userId) return json({ error: 'Selecciona la cuenta a desactivar.' }, 400);
