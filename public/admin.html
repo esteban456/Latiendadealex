@@ -559,6 +559,17 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-live-table td{color:#edf2
 html[data-theme="dark"] body:has(.admin-layout) .admin-live-table .small-button.danger-text{color:#ff9b9f!important}
 @media(max-width:640px){body:has(.admin-layout) .admin-user-create-form .form-grid{grid-template-columns:1fr}}
 </style>
+
+<style id="admin-password-visibility-style">
+body:has(.admin-layout) .password-visibility{position:relative;display:flex;align-items:center;width:100%}
+body:has(.admin-layout) .password-visibility>input{width:100%;padding-right:48px!important}
+body:has(.admin-layout) .password-visibility-toggle{position:absolute;right:5px;top:50%;display:grid;place-items:center;width:36px;height:34px;transform:translateY(-50%);padding:0;border:0;border-radius:8px;background:transparent;color:#59666f;cursor:pointer}
+body:has(.admin-layout) .password-visibility-toggle:hover{background:#edf1ef;color:#17212b}
+body:has(.admin-layout) .password-visibility-toggle:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+body:has(.admin-layout) .password-visibility-toggle svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+html[data-theme="dark"] body:has(.admin-layout) .password-visibility-toggle{color:#a5b0a9}
+html[data-theme="dark"] body:has(.admin-layout) .password-visibility-toggle:hover{background:#29332c;color:#edf2ef}
+</style>
 </head>
   <body>
     <header class="topbar">
@@ -946,7 +957,7 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-live-table .small-button.
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261227-zip-status-clarity" defer></script>
-    <script src="assets/js/admin.js?v=20261231-admin-no-email-v1" defer></script>
+    <script src="assets/js/admin.js?v=20261231-admin-password-eyes-v1" defer></script>
     <script src="assets/js/bulk-products.js?v=20261231-importer-controls-v2" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261229-restore-generated-names" defer></script>
 
