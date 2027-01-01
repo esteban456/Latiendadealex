@@ -5,6 +5,7 @@ let googleKeysExpiry = 0;
 const oidcKeysCache = new Map();
 const loginAttempts = new Map();
 let adminSchemaReady = false;
+let adminSessionSchemaPromise;
 let orderOwnersSchemaPromise;
 let imageImportSchemaPromise;
 let cachedSessionSecret;
@@ -33,14 +34,18 @@ export async function onRequest(context) {
     if (route === 'POST /api/auth/logout') return json({ ok: true }, 200, { 'Set-Cookie': [cookie('account_session', '', request, 0, true), cookie('google_session', '', request, 0, true)] });
 
     if (route === 'GET /api/admin/session') {
-      const authenticated = await verifyAdminSession(request, env);
-      return json({ authenticated, csrf: authenticated ? getCookie(request, 'admin_csrf') : '', setupRequired: authenticated ? false : await adminSetupRequired(env) });
+      const claims = await activeAdminClaims(request, env, true);
+      const authenticated = Boolean(claims);
+      return json({ authenticated, csrf: authenticated ? getCookie(request, 'admin_csrf') : '', actor: authenticated ? claims.actor : '', role: authenticated ? (claims.role || 'owner') : '', setupRequired: authenticated ? false : await adminSetupRequired(env) });
     }
     if (route === 'POST /api/admin/login') return adminLogin(request, env);
     if (route === 'POST /api/admin/setup') return adminSetup(request, env);
     if (route === 'POST /api/admin/logout') {
       const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
-      if (session?.admin) await writeAdminAudit(env.DB, { event: 'logout', actor: session.actor || 'Administrador', ip: adminRequestIp(request), detail: 'Cierre de sesión', userAgent: request.headers.get('user-agent') || '' });
+      if (session?.admin) {
+        await revokeAdminSession(env.DB, session.sid, 'Cierre de sesión');
+        await writeAdminAudit(env.DB, { event: 'logout', actor: session.actor || 'Administrador', ip: adminRequestIp(request), detail: 'Cierre de sesión', userAgent: request.headers.get('user-agent') || '' });
+      }
       return json({ ok: true }, 200, { 'Set-Cookie': [cookie('admin_session', '', request, 0, true), cookie('admin_csrf', '', request, 0)] });
     }
     if (url.pathname.startsWith('/api/admin/')) {
@@ -209,7 +214,16 @@ async function refreshCatalogMeta(db) {
 async function ensureAdminSchema(env) {
   if (adminSchemaReady || !env.DB) return;
   try { await env.DB.prepare('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0').run(); } catch { /* ya existe */ }
+  try { await env.DB.prepare("ALTER TABLE users ADD COLUMN admin_role TEXT NOT NULL DEFAULT 'owner'").run(); } catch { /* ya existe */ }
   adminSchemaReady = true;
+}
+async function ensureAdminSessionSchema(db) {
+  if (!db) throw new Error('Falta vincular la base de datos D1 (DB).');
+  if (!adminSessionSchemaPromise) adminSessionSchemaPromise = (async () => {
+    await db.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '', role TEXT NOT NULL DEFAULT 'owner', ip TEXT NOT NULL DEFAULT '', user_agent TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, last_seen TEXT NOT NULL, revoked_at TEXT)").run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS admin_sessions_live_idx ON admin_sessions(revoked_at,last_seen)').run();
+  })();
+  try { await adminSessionSchemaPromise; } catch (error) { adminSessionSchemaPromise = null; throw error; }
 }
 async function countAdmins(env) {
   if (!env.DB) return 0;
@@ -221,10 +235,19 @@ async function adminSetupRequired(env) {
   if (env.ADMIN_PASSWORD) return false;
   try { return (await countAdmins(env)) === 0; } catch { return false; }
 }
-async function adminSessionResponse(request, env, actor = 'Administrador') {
+async function adminSessionResponse(request, env, actor = 'Administrador', userId = '', role = 'owner') {
   const csrf = crypto.randomUUID();
-  return json({ ok: true, csrf }, 200, { 'Set-Cookie': [
-    cookie('admin_session', await signedToken({ admin: true, actor: clean(actor, 160) || 'Administrador', exp: Date.now() + 12 * 60 * 60 * 1000 }, env), request, 43200, true),
+  const sessionId = crypto.randomUUID();
+  const normalizedActor = clean(actor, 160) || 'Administrador';
+  const normalizedRole = role === 'staff' ? 'staff' : 'owner';
+  const createdAt = new Date().toISOString();
+  if (env.DB) {
+    await ensureAdminSessionSchema(env.DB);
+    await env.DB.prepare('INSERT INTO admin_sessions (id,user_id,actor,role,ip,user_agent,created_at,last_seen,revoked_at) VALUES (?,?,?,?,?,?,?,?,NULL)')
+      .bind(sessionId, String(userId || ''), normalizedActor, normalizedRole, adminRequestIp(request), clean(request.headers.get('user-agent') || '', 220), createdAt, createdAt).run();
+  }
+  return json({ ok: true, csrf, actor: normalizedActor, role: normalizedRole }, 200, { 'Set-Cookie': [
+    cookie('admin_session', await signedToken({ admin: true, sid: sessionId, userId: String(userId || ''), actor: normalizedActor, role: normalizedRole, exp: Date.now() + 12 * 60 * 60 * 1000 }, env), request, 43200, true),
     cookie('admin_csrf', csrf, request, 43200),
   ] });
 }
@@ -236,8 +259,10 @@ async function adminLogin(request, env) {
   if (identifier) {
     if (!env.DB) return json({ error: 'Falta configurar la base de datos para las cuentas.' }, 503);
     await ensureAdminSchema(env);
-    const account = await env.DB.prepare('SELECT password_salt, password_hash, is_admin FROM users WHERE email = ? OR username = ?').bind(identifier, identifier).first();
+    const account = await env.DB.prepare('SELECT id,email,username,name,password_salt,password_hash,is_admin,admin_role FROM users WHERE email = ? OR username = ?').bind(identifier, identifier).first();
     if (!account?.password_hash || !Number(account.is_admin) || !(await verifyPassword(password, account.password_salt, account.password_hash))) return json({ error: 'Usuario o contraseña incorrectos.' }, 401);
+    var adminUserId = account.id;
+    var adminRole = account.admin_role === 'staff' ? 'staff' : 'owner';
   } else if (env.ADMIN_PASSWORD) {
     if (!constantTimeEqual(password, env.ADMIN_PASSWORD)) return json({ error: 'Contraseña incorrecta.' }, 401);
   } else {
@@ -245,7 +270,7 @@ async function adminLogin(request, env) {
   }
   const actor = identifier || 'admin-password';
   await writeAdminAudit(env.DB, { event: 'login', actor, ip: adminRequestIp(request), detail: 'Acceso de administrador correcto', userAgent: request.headers.get('user-agent') || '' });
-  return adminSessionResponse(request, env, actor);
+  return adminSessionResponse(request, env, actor, adminUserId || '', adminRole || 'owner');
 }
 async function adminSetup(request, env) {
   if (isLoginThrottled(request)) return json({ error: 'Demasiados intentos. Espera un momento.' }, 429);
@@ -264,14 +289,15 @@ async function adminSetup(request, env) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const passwordHash = await hashPassword(password, salt);
   const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? OR username = ?').bind(email, username).first();
+  let adminUserId = existing?.id || crypto.randomUUID();
   if (existing) {
-    await env.DB.prepare('UPDATE users SET name = ?, password_salt = ?, password_hash = ?, is_admin = 1 WHERE id = ?').bind(name, toBase64Url(salt), passwordHash, existing.id).run();
+    await env.DB.prepare("UPDATE users SET name = ?, password_salt = ?, password_hash = ?, is_admin = 1, admin_role = 'owner' WHERE id = ?").bind(name, toBase64Url(salt), passwordHash, adminUserId).run();
   } else {
-    await env.DB.prepare('INSERT INTO users (id,email,username,name,password_salt,password_hash,created_at,is_admin) VALUES (?,?,?,?,?,?,?,1)')
-      .bind(crypto.randomUUID(), email, username, name, toBase64Url(salt), passwordHash, new Date().toISOString()).run();
+    await env.DB.prepare("INSERT INTO users (id,email,username,name,password_salt,password_hash,created_at,is_admin,admin_role) VALUES (?,?,?,?,?,?,?,1,'owner')")
+      .bind(adminUserId, email, username, name, toBase64Url(salt), passwordHash, new Date().toISOString()).run();
   }
   await writeAdminAudit(env.DB, { event: 'setup', actor: username, ip: adminRequestIp(request), detail: 'Administrador configurado', userAgent: request.headers.get('user-agent') || '' });
-  return adminSessionResponse(request, env, username);
+  return adminSessionResponse(request, env, username, adminUserId, 'owner');
 }
 
 
@@ -2882,7 +2908,34 @@ async function verifyUserSession(request, env) {
   const session = await verifySignedToken(getCookie(request, 'account_session') || getCookie(request, 'google_session'), env);
   return session?.sub && session?.exp > Date.now() ? { sub: session.sub, email: session.email, name: session.name, picture: session.picture } : null;
 }
-async function verifyAdminSession(request, env) { const session = await verifySignedToken(getCookie(request, 'admin_session'), env); return session?.admin === true && session.exp > Date.now(); }
+async function activeAdminClaims(request, env, touch = false) {
+  const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
+  if (session?.admin !== true || Number(session.exp) <= Date.now()) return null;
+  if (!session.sid || !env.DB) return session;
+  try {
+    await ensureAdminSessionSchema(env.DB);
+    const row = await env.DB.prepare('SELECT revoked_at FROM admin_sessions WHERE id = ?').bind(session.sid).first();
+    if (!row || row.revoked_at) return null;
+    if (touch) await env.DB.prepare('UPDATE admin_sessions SET last_seen = ? WHERE id = ? AND revoked_at IS NULL').bind(new Date().toISOString(), session.sid).run();
+    return session;
+  } catch (error) {
+    console.error('admin session lookup failed:', error?.message || error);
+    return null;
+  }
+}
+async function verifyAdminSession(request, env) { return Boolean(await activeAdminClaims(request, env)); }
+async function revokeAdminSession(db, sessionId, reason = 'Sesión cerrada') {
+  if (!db || !sessionId) return false;
+  try {
+    await ensureAdminSessionSchema(db);
+    const now = new Date().toISOString();
+    await db.prepare('UPDATE admin_sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').bind(now, sessionId).run();
+    return true;
+  } catch (error) {
+    console.error('admin session revoke failed:', error?.message || error);
+    return false;
+  }
+}
 
 async function getSessionSecret(env) {
   if (env.GOOGLE_SESSION_SECRET) return env.GOOGLE_SESSION_SECRET;
