@@ -6,6 +6,7 @@ const oidcKeysCache = new Map();
 const loginAttempts = new Map();
 let adminSchemaReady = false;
 let adminSessionSchemaPromise;
+let adminStaffSchemaPromise;
 let orderOwnersSchemaPromise;
 let imageImportSchemaPromise;
 let cachedSessionSecret;
@@ -230,6 +231,14 @@ async function ensureAdminSessionSchema(db) {
   })();
   try { await adminSessionSchemaPromise; } catch (error) { adminSessionSchemaPromise = null; throw error; }
 }
+async function ensureAdminStaffSchema(db) {
+  if (!db) throw new Error('Falta vincular la base de datos D1 (DB).');
+  if (!adminStaffSchemaPromise) adminStaffSchemaPromise = (async () => {
+    await db.prepare("CREATE TABLE IF NOT EXISTS admin_staff_accounts (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)").run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS admin_staff_active_idx ON admin_staff_accounts(is_active,username)').run();
+  })();
+  try { await adminStaffSchemaPromise; } catch (error) { adminStaffSchemaPromise = null; throw error; }
+}
 async function countAdmins(env) {
   if (!env.DB) return 0;
   await ensureAdminSchema(env);
@@ -261,13 +270,22 @@ async function adminLogin(request, env) {
   const body = await readJson(request);
   const identifier = String(body.identifier || body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
+  let adminUserId = '';
+  let adminRole = 'owner';
   if (identifier) {
     if (!env.DB) return json({ error: 'Falta configurar la base de datos para las cuentas.' }, 503);
     await ensureAdminSchema(env);
     const account = await env.DB.prepare('SELECT id,email,username,name,password_salt,password_hash,is_admin,admin_role FROM users WHERE email = ? OR username = ?').bind(identifier, identifier).first();
-    if (!account?.password_hash || !Number(account.is_admin) || !(await verifyPassword(password, account.password_salt, account.password_hash))) return json({ error: 'Usuario o contraseña incorrectos.' }, 401);
-    var adminUserId = account.id;
-    var adminRole = account.admin_role === 'staff' ? 'staff' : 'owner';
+    if (account?.password_hash && Number(account.is_admin) && await verifyPassword(password, account.password_salt, account.password_hash)) {
+      adminUserId = account.id;
+      adminRole = account.admin_role === 'staff' ? 'staff' : 'owner';
+    } else {
+      await ensureAdminStaffSchema(env.DB);
+      const staff = await env.DB.prepare('SELECT id,username,name,password_salt,password_hash FROM admin_staff_accounts WHERE username = ? COLLATE NOCASE AND is_active = 1').bind(identifier).first();
+      if (!staff?.password_hash || !await verifyPassword(password, staff.password_salt, staff.password_hash)) return json({ error: 'Usuario o contraseña incorrectos.' }, 401);
+      adminUserId = 'staff:' + staff.id;
+      adminRole = 'staff';
+    }
   } else if (env.ADMIN_PASSWORD) {
     if (!constantTimeEqual(password, env.ADMIN_PASSWORD)) return json({ error: 'Contraseña incorrecta.' }, 401);
   } else {
@@ -275,7 +293,7 @@ async function adminLogin(request, env) {
   }
   const actor = identifier || 'admin-password';
   await writeAdminAudit(env.DB, { event: 'login', actor, ip: adminRequestIp(request), detail: 'Acceso de administrador correcto', userAgent: request.headers.get('user-agent') || '' });
-  return adminSessionResponse(request, env, actor, adminUserId || '', adminRole || 'owner');
+  return adminSessionResponse(request, env, actor, adminUserId, adminRole);
 }
 async function adminSetup(request, env) {
   if (isLoginThrottled(request)) return json({ error: 'Demasiados intentos. Espera un momento.' }, 429);
@@ -656,28 +674,32 @@ async function adminSaveSourceFile(env, body, actor, request) {
 async function adminListUsers(db) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   await ensureAdminSchema({ DB: db });
-  const rows = await db.prepare("SELECT id,username,name,admin_role,created_at FROM users WHERE is_admin = 1 ORDER BY CASE WHEN admin_role = 'owner' THEN 0 ELSE 1 END, name COLLATE NOCASE LIMIT 100").all();
-  return json({ users: rows.results || [] });
+  await ensureAdminStaffSchema(db);
+  const owners = await db.prepare("SELECT id,username,name,admin_role,created_at FROM users WHERE is_admin = 1 ORDER BY name COLLATE NOCASE LIMIT 100").all();
+  const staff = await db.prepare("SELECT id,username,name,'staff' AS admin_role,created_at FROM admin_staff_accounts WHERE is_active = 1 ORDER BY name COLLATE NOCASE LIMIT 100").all();
+  const users = [...(owners.results || []), ...(staff.results || []).map((row) => ({ ...row, id: 'staff:' + row.id }))];
+  return json({ users: users.slice(0, 100) });
 }
 async function adminCreateUser(db, body, claims, request) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   const name = clean(body.name, 100);
   const username = String(body.username || '').trim().toLowerCase();
-  const email = username ? username + '@admin.invalid' : '';
   const password = String(body.password || '');
   if (!name) return json({ error: 'Escribe el nombre de la persona.' }, 400);
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) return json({ error: 'El usuario debe tener entre 3 y 30 caracteres.' }, 400);
   if (password.length < 12 || password.length > 128) return json({ error: 'La contraseña debe tener entre 12 y 128 caracteres.' }, 400);
   await ensureAdminSchema({ DB: db });
-  const existing = await db.prepare('SELECT id FROM users WHERE email = ? OR username = ?').bind(email, username).first();
-  if (existing) return json({ error: 'Ese usuario ya está registrado. Elige otro nombre.' }, 409);
+  await ensureAdminStaffSchema(db);
+  const existingOwner = await db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').bind(username).first();
+  const existingStaff = await db.prepare('SELECT id FROM admin_staff_accounts WHERE username = ? COLLATE NOCASE').bind(username).first();
+  if (existingOwner || existingStaff) return json({ error: 'Ese usuario ya está registrado. Elige otro nombre.' }, 409);
   const id = crypto.randomUUID();
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const passwordHash = await hashPassword(password, salt);
-  await db.prepare("INSERT INTO users (id,email,username,name,password_salt,password_hash,created_at,is_admin,admin_role) VALUES (?,?,?,?,?,?,?,1,'staff')")
-    .bind(id, email, username, name, toBase64Url(salt), passwordHash, new Date().toISOString()).run();
+  await db.prepare('INSERT INTO admin_staff_accounts (id,username,name,password_salt,password_hash,is_active,created_at) VALUES (?,?,?,?,?,1,?)')
+    .bind(id, username, name, toBase64Url(salt), passwordHash, new Date().toISOString()).run();
   await writeAdminAudit(db, { event: 'admin creado', actor: claims.actor || 'Administrador', ip: adminRequestIp(request), detail: 'Acceso creado para ' + username, userAgent: request.headers.get('user-agent') || '' });
-  return json({ ok: true, user: { id, username, name, admin_role: 'staff' } }, 201);
+  return json({ ok: true, user: { id: 'staff:' + id, username, name, admin_role: 'staff' } }, 201);
 }
 async function adminRevokeUser(db, body, claims, request) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
@@ -686,15 +708,21 @@ async function adminRevokeUser(db, body, claims, request) {
   if (claims.userId && claims.userId === userId) return json({ error: 'No puedes desactivar tu propia cuenta desde esta sesión.' }, 409);
   await ensureAdminSchema({ DB: db });
   await ensureAdminSessionSchema(db);
-  const account = await db.prepare('SELECT id,username,email,admin_role,is_admin FROM users WHERE id = ?').bind(userId).first();
-  if (!account || !Number(account.is_admin)) return json({ error: 'La cuenta ya no tiene acceso al administrador.' }, 404);
-  if (account.admin_role === 'owner') {
+  const isStaffAccount = userId.startsWith('staff:');
+  const accountId = isStaffAccount ? userId.slice(6) : userId;
+  const account = isStaffAccount
+    ? await db.prepare('SELECT id,username,name,is_active FROM admin_staff_accounts WHERE id = ?').bind(accountId).first()
+    : await db.prepare('SELECT id,username,email,admin_role,is_admin FROM users WHERE id = ?').bind(accountId).first();
+  const accountActive = isStaffAccount ? Number(account?.is_active) : Number(account?.is_admin);
+  if (!account || !accountActive) return json({ error: 'La cuenta ya no tiene acceso al administrador.' }, 404);
+  if (!isStaffAccount && account.admin_role === 'owner') {
     const owners = await db.prepare("SELECT COUNT(*) AS total FROM users WHERE is_admin = 1 AND admin_role = 'owner'").first();
     if (Number(owners?.total || 0) <= 1) return json({ error: 'No se puede desactivar al único administrador principal.' }, 409);
   }
   const now = new Date().toISOString();
-  await db.prepare('UPDATE users SET is_admin = 0 WHERE id = ?').bind(userId).run();
-  await db.prepare('UPDATE admin_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, userId).run();
+  if (isStaffAccount) await db.prepare('UPDATE admin_staff_accounts SET is_active = 0 WHERE id = ?').bind(accountId).run();
+  else await db.prepare('UPDATE users SET is_admin = 0 WHERE id = ?').bind(accountId).run();
+  await db.prepare('UPDATE admin_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, isStaffAccount ? 'staff:' + accountId : accountId).run();
   await writeAdminAudit(db, { event: 'admin desactivado', actor: claims.actor || 'Administrador', ip: adminRequestIp(request), detail: 'Se revocó el acceso de ' + (account.username || account.email), userAgent: request.headers.get('user-agent') || '' });
   return json({ ok: true });
 }
