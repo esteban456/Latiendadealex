@@ -58,13 +58,25 @@ const appView = $('#admin-app');
 const productForm = $('#product-form');
 const editor = $('#product-editor');
 
+function setAdminTab(name) {
+  const panels = [...document.querySelectorAll('[data-admin-tab-panel]')];
+  const panel = panels.find((item) => item.dataset.adminTabPanel === name);
+  if (!panel) return false;
+  panels.forEach((item) => { item.hidden = item !== panel; });
+  document.querySelectorAll('.admin-side-nav [data-admin-tab]').forEach((item) => {
+    const active = item.dataset.adminTab === name;
+    item.classList.toggle('active', active);
+    item.setAttribute('aria-selected', active ? 'true' : 'false');
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
+  return true;
+}
 $('.admin-side-nav').addEventListener('click', (event) => {
-  const link = event.target.closest('a[href^="#"]');
+  const link = event.target.closest('[data-admin-tab]');
   if (!link) return;
-  $('.admin-side-nav .active')?.classList.remove('active');
-  $('.admin-side-nav [aria-current="page"]')?.removeAttribute('aria-current');
-  link.classList.add('active');
-  link.setAttribute('aria-current', 'page');
+  event.preventDefault();
+  setAdminTab(link.dataset.adminTab);
 });
 
 function escapeHtml(value = '') {
@@ -1638,21 +1650,25 @@ async function saveAdminSourceFile() {
   } finally { sourceSaveButton.disabled = !sourceFileState.dirty; }
 }
 function runAdminCommandAction(action) {
+  const tabByAction = { summary: 'summary', discounts: 'discounts', audit: 'commands' };
   const targetMap = {
-    summary: '#admin-dashboard', discounts: '#discount-section', audit: '#command-audit-section',
     banner: '#banner-image-open', category_images: '#category-images-open',
     create_category: '#create-category-open', create_subcategory: '#create-subcategory-open',
   };
   if (action === 'source_files') {
-    commandAuditSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setAdminTab('commands');
     sourceEditor?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     loadAdminSourceFiles().catch(() => {});
     return;
   }
+  if (tabByAction[action]) {
+    setAdminTab(tabByAction[action]);
+    return;
+  }
   const target = targetMap[action] ? $(targetMap[action]) : null;
   if (!target) throw new Error('La acción permitida no está disponible en esta vista.');
-  if (['summary', 'discounts', 'audit'].includes(action)) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  else target.click();
+  setAdminTab('products');
+  target.click();
 }
 async function logAdminCommand(command) {
   try {
