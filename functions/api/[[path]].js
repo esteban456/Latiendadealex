@@ -725,7 +725,15 @@ async function adminApi(request, url, env) {
     const claims = await activeAdminClaims(request, env);
     if ((claims?.role || 'owner') !== 'owner') return json({ error: 'Solo el administrador principal puede gestionar accesos.' }, 403);
     if (request.method === 'GET' && url.pathname === '/api/admin/users') return adminListUsers(env.DB);
-    if (request.method === 'POST' && url.pathname === '/api/admin/users') return adminCreateUser(env.DB, body, claims, request);
+    if (request.method === 'POST' && url.pathname === '/api/admin/users') {
+      try { return await adminCreateUser(env.DB, body, claims, request); }
+      catch (error) {
+        console.error('adminCreateUser failed:', error?.message || error);
+        const detail = String(error?.message || error || 'Error de base de datos').slice(0, 240);
+        if (/unique constraint failed/i.test(detail)) return json({ error: 'Ese usuario ya existe. Elige otro nombre.' }, 409);
+        return json({ error: 'No se pudo guardar el acceso en la base de datos.', detail }, 500);
+      }
+    }
     if (request.method === 'POST' && url.pathname === '/api/admin/users/revoke') return adminRevokeUser(env.DB, body, claims, request);
   }
   if (request.method === 'GET' && url.pathname === '/api/admin/presence') {
