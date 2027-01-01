@@ -70,7 +70,12 @@ export async function onRequest(context) {
     return json({ error: 'Ruta no encontrada' }, 404);
   } catch (error) {
     console.error('Pages API:', error);
-    return json({ error: 'Error interno. Intenta de nuevo.' }, 500);
+    let adminDebug = {};
+    try {
+      const claims = await verifySignedToken(getCookie(request, 'admin_session'), env);
+      if (claims?.admin === true) adminDebug = { detail: String(error?.message || error || 'Error desconocido').slice(0, 240), path: url.pathname };
+    } catch { /* no se exponen detalles a una solicitud sin sesión válida */ }
+    return json({ error: 'Error interno. Intenta de nuevo.', ...adminDebug }, 500);
   }
 }
 
