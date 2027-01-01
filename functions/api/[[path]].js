@@ -662,7 +662,7 @@ async function adminCreateUser(db, body, claims, request) {
   const password = String(body.password || '');
   if (!name) return json({ error: 'Escribe el nombre de la persona.' }, 400);
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) return json({ error: 'El usuario debe tener entre 3 y 30 caracteres.' }, 400);
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 160) return json({ error: 'Escribe un correo electrónico válido.' }, 400);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) return json({ error: 'Escribe un correo electrónico válido.' }, 400);
   if (password.length < 12 || password.length > 128) return json({ error: 'La contraseña debe tener entre 12 y 128 caracteres.' }, 400);
   await ensureAdminSchema({ DB: db });
   const existing = await db.prepare('SELECT id FROM users WHERE email = ? OR username = ?').bind(email, username).first();
