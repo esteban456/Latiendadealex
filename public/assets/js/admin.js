@@ -1513,13 +1513,17 @@ const commandOutput = $('#admin-command-output');
 const commandList = $('#admin-command-list');
 const auditRows = $('#admin-audit-rows');
 const auditStatus = $('#admin-audit-status');
+const sourceSelect = $('#admin-source-file');
+const sourceEditor = $('#admin-source-content');
+const sourceStatus = $('#admin-source-status');
+const sourceSaveButton = $('#admin-source-save');
 let importedAdminCommands = [];
+let sourceFileState = { path: '', sha: '', dirty: false };
 const adminBuiltinCommandLabels = [
-  'ayuda', 'resumen', 'productos', 'descuentos', 'crear producto',
-  'importar productos', 'actualizar sku', 'importar imagenes',
-  'sin imagen', 'registro', 'buscar <texto>',
-  'producto <SKU> activar|desactivar', 'producto <SKU> nombre <texto>',
-  'producto <SKU> descripcion <texto>', 'producto <SKU> precio contado|credito <valor>',
+  'ayuda', 'resumen', 'pagina banner', 'pagina categorias',
+  'pagina crear categoria', 'pagina crear subcategoria', 'pagina descuentos',
+  'categoria crear <nombre>', 'subcategoria crear <categoria> :: <nombre>',
+  'codigo archivos', 'codigo abrir <ruta>', 'codigo guardar', 'registro',
 ];
 function normalizeAdminCommand(value) {
   return String(value || '').trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
@@ -1538,10 +1542,15 @@ function showAdminAuditStatus(message, kind = '') {
   auditStatus.className = 'notice ' + kind;
   auditStatus.hidden = !message;
 }
+function showAdminSourceStatus(message, kind = '') {
+  if (!sourceStatus) return;
+  sourceStatus.textContent = message || '';
+  sourceStatus.dataset.kind = kind;
+}
 function renderAdminCommandList(commands = []) {
   if (!commandList) return;
-  const labels = [...adminBuiltinCommandLabels, ...commands.map((item) => item.command)];
-  commandList.innerHTML = labels.map((label) => '<li>' + escapeHtml(label) + '</li>').join('');
+  commandList.innerHTML = [...adminBuiltinCommandLabels, ...commands.map((item) => item.command)]
+    .map((label) => '<li>' + escapeHtml(label) + '</li>').join('');
 }
 async function loadAdminCommandData() {
   if (!commandAuditSection || commandAuditSection.dataset.loaded === 'yes') return;
@@ -1576,70 +1585,152 @@ async function refreshAdminAudit() {
     showAdminAuditStatus('Registro actualizado.', 'success');
   } catch (error) { showAdminAuditStatus(error.message || 'No se pudo actualizar el registro.', 'error'); }
 }
+async function loadAdminSourceFiles() {
+  if (!sourceSelect) return;
+  showAdminSourceStatus('Consultando archivos permitidos…');
+  try {
+    const data = await request('/api/admin/source/files');
+    const current = sourceSelect.value;
+    sourceSelect.innerHTML = '<option value="">Selecciona un archivo del sitio</option>' + (data.files || [])
+      .map((file) => '<option value="' + escapeHtml(file.path) + '">' + escapeHtml(file.path) + '</option>').join('');
+    if (current && [...sourceSelect.options].some((item) => item.value === current)) sourceSelect.value = current;
+    sourceSelect.dataset.loaded = 'yes';
+    showAdminSourceStatus((data.files || []).length + ' archivos disponibles. Los archivos se guardan en GitHub y se despliegan con Cloudflare.', 'success');
+  } catch (error) {
+    sourceSelect.dataset.loaded = '';
+    showAdminSourceStatus(error.message || 'No se pudo consultar GitHub.', 'error');
+    throw error;
+  }
+}
+async function openAdminSourceFile(path = sourceSelect?.value || '') {
+  const nextPath = String(path || '').trim();
+  if (!nextPath) throw new Error('Selecciona un archivo para abrir.');
+  if (sourceFileState.dirty && sourceFileState.path !== nextPath && !confirm('Hay cambios sin guardar. ¿Descartarlos y abrir otro archivo?')) return;
+  if (sourceSelect?.dataset.loaded !== 'yes') await loadAdminSourceFiles();
+  const match = [...sourceSelect.options].find((option) => option.value === nextPath);
+  if (match) sourceSelect.value = nextPath;
+  showAdminSourceStatus('Leyendo ' + nextPath + ' desde GitHub…');
+  const data = await request('/api/admin/source/file?path=' + encodeURIComponent(nextPath));
+  sourceEditor.value = data.content || '';
+  sourceFileState = { path: data.path, sha: data.sha, dirty: false };
+  sourceSaveButton.disabled = true;
+  showAdminSourceStatus('Archivo abierto: ' + data.path + ' · ' + Number(data.size || 0).toLocaleString('es-CO') + ' bytes.', 'success');
+}
+async function saveAdminSourceFile() {
+  if (!sourceFileState.path || !sourceFileState.sha) throw new Error('Abre un archivo antes de publicarlo.');
+  if (!sourceFileState.dirty) return writeAdminConsole('No hay cambios de código pendientes.');
+  if (!confirm('Esto guardará un commit en GitHub/main y activará el despliegue de Cloudflare para ' + sourceFileState.path + '. ¿Continuar?')) return;
+  sourceSaveButton.disabled = true;
+  showAdminSourceStatus('Guardando commit en GitHub…');
+  try {
+    const result = await request('/api/admin/source/save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csrf: state.csrf, path: sourceFileState.path, sha: sourceFileState.sha, content: sourceEditor.value }),
+    });
+    sourceFileState.sha = result.sha || sourceFileState.sha;
+    sourceFileState.dirty = false;
+    showAdminSourceStatus('Commit creado. Cloudflare inició el despliegue para ' + sourceFileState.path + '.', 'success');
+    writeAdminConsole('Código guardado en GitHub. El despliegue se está iniciando.');
+    if (commandAuditSection?.dataset.loaded === 'yes') refreshAdminAudit();
+  } catch (error) {
+    showAdminSourceStatus(error.message || 'No se pudo publicar el archivo.', 'error');
+    throw error;
+  } finally { sourceSaveButton.disabled = !sourceFileState.dirty; }
+}
 function runAdminCommandAction(action) {
   const targetMap = {
-    summary: '#admin-dashboard', products: '#product-section', discounts: '#discount-section', audit: '#command-audit-section',
-    create_product: '#new-product', import_products: '#bulk-products-open',
-    update_sku: '#bulk-products-update-open', import_images: '#bulk-zip-open',
-    missing_images: '#missing-images-open',
+    summary: '#admin-dashboard', discounts: '#discount-section', audit: '#command-audit-section',
+    banner: '#banner-image-open', category_images: '#category-images-open',
+    create_category: '#create-category-open', create_subcategory: '#create-subcategory-open',
   };
-  const selector = targetMap[action];
-  const target = selector ? $(selector) : null;
+  if (action === 'source_files') {
+    commandAuditSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    sourceEditor?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    loadAdminSourceFiles().catch(() => {});
+    return;
+  }
+  const target = targetMap[action] ? $(targetMap[action]) : null;
   if (!target) throw new Error('La acción permitida no está disponible en esta vista.');
-  if (['summary', 'products', 'discounts', 'audit'].includes(action)) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (['summary', 'discounts', 'audit'].includes(action)) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   else target.click();
+}
+async function logAdminCommand(command) {
+  try {
+    await request('/api/admin/audit/command', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csrf: state.csrf, command: String(command).slice(0, 120) }),
+    });
+  } catch { /* no interrumpe el comando */ }
+  if (commandAuditSection?.dataset.loaded === 'yes') refreshAdminAudit();
+}
+async function createCategoryFromCommand(name) {
+  const result = await request('/api/admin/categories', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ csrf: state.csrf, name }),
+  });
+  writeAdminConsole('Catálogo creado o confirmado: ' + result.name);
+}
+async function createSubcategoryFromCommand(category, name) {
+  const result = await request('/api/admin/subcategories', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ csrf: state.csrf, category, name }),
+  });
+  writeAdminConsole('Subcatálogo creado o confirmado: ' + result.category + ' / ' + result.name);
 }
 async function executeAdminCommand(rawValue) {
   const raw = String(rawValue || '').trim();
   const normalized = normalizeAdminCommand(raw);
   if (!raw) return;
   if (normalized === 'ayuda' || normalized === 'comandos') {
-    writeAdminConsole('Integrados: ' + adminBuiltinCommandLabels.join(' · '));
+    writeAdminConsole('Comandos globales: ' + adminBuiltinCommandLabels.join(' · '));
     if (importedAdminCommands.length) writeAdminConsole('Alias importados: ' + importedAdminCommands.map((item) => item.command).join(' · '));
     return;
   }
-  let action = '';
-  let searchText = '';
-  if (normalized.startsWith('buscar ')) {
-    searchText = raw.slice(raw.toLocaleLowerCase('es').indexOf('buscar') + 6).trim();
-    if (!searchText) return writeAdminConsole('Uso: buscar <nombre o SKU>');
-    action = 'search';
-  } else {
-    const builtins = {
-      resumen: 'summary', productos: 'products', descuentos: 'discounts',
-      'crear producto': 'create_product', 'importar productos': 'import_products',
-      'actualizar sku': 'update_sku', 'importar imagenes': 'import_images',
-      'sin imagen': 'missing_images', registro: 'audit',
-    };
-    action = builtins[normalized] || importedAdminCommands.find((item) => normalizeAdminCommand(item.command) === normalized)?.action || '';
+  const categoryCreate = raw.match(/^categor[ií]a\s+crear\s+(.+)$/i);
+  const subcategoryCreate = raw.match(/^subcategor[ií]a\s+crear\s+(.+?)\s+::\s+(.+)$/i);
+  if (categoryCreate) {
+    try { await createCategoryFromCommand(categoryCreate[1].trim()); await logAdminCommand(raw); }
+    catch (error) { writeAdminConsole(error.message || 'No se pudo crear el catálogo.', 'error'); }
+    return;
   }
-  if (!action && normalized.startsWith('producto ')) action = 'product_modify';
-  if (!action) return writeAdminConsole('Comando no reconocido. Escribe ayuda para ver la lista.');
-  try {
-    if (action === 'product_modify') {
-      const result = await request('/api/admin/commands/execute', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf: state.csrf, command: raw }),
-      });
-      writeAdminConsole(result.summary || 'Cambio guardado para ' + result.name + '.');
-      await loadProducts();
-      if (commandAuditSection?.dataset.loaded === 'yes') refreshAdminAudit();
-    } else if (action === 'search') {
-      $('#product-search').value = searchText;
-      $('#product-search').dispatchEvent(new Event('input', { bubbles: true }));
-      $('#product-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      writeAdminConsole('Buscando “' + searchText + '” en el catálogo.');
-    } else {
-      runAdminCommandAction(action);
-      writeAdminConsole('Ejecutado: ' + raw);
-    }
+  if (subcategoryCreate) {
+    try { await createSubcategoryFromCommand(subcategoryCreate[1].trim(), subcategoryCreate[2].trim()); await logAdminCommand(raw); }
+    catch (error) { writeAdminConsole(error.message || 'No se pudo crear el subcatálogo.', 'error'); }
+    return;
+  }
+  let action = '';
+  if (normalized.startsWith('codigo abrir ')) {
+    const path = raw.slice(raw.toLocaleLowerCase('es').indexOf('abrir') + 5).trim();
     try {
-      await request('/api/admin/audit/command', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf: state.csrf, command: raw.slice(0, 120) }),
-      });
-    } catch { /* el comando local sigue funcionando si el registro no responde */ }
-    if (commandAuditSection?.dataset.loaded === 'yes') refreshAdminAudit();
+      commandAuditSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      await loadAdminSourceFiles();
+      await openAdminSourceFile(path);
+      writeAdminConsole('Archivo abierto para edición: ' + path);
+      await logAdminCommand(raw);
+    } catch (error) { writeAdminConsole(error.message || 'No se pudo abrir el archivo.', 'error'); }
+    return;
+  }
+  if (normalized === 'codigo guardar') {
+    try { await saveAdminSourceFile(); await logAdminCommand(raw); }
+    catch (error) { writeAdminConsole(error.message || 'No se pudo publicar el archivo.', 'error'); }
+    return;
+  }
+  const builtins = {
+    resumen: 'summary',
+    'pagina banner': 'banner',
+    'pagina categorias': 'category_images',
+    'pagina crear categoria': 'create_category',
+    'pagina crear subcategoria': 'create_subcategory',
+    'pagina descuentos': 'discounts',
+    'codigo archivos': 'source_files',
+    registro: 'audit',
+  };
+  action = builtins[normalized] || importedAdminCommands.find((item) => normalizeAdminCommand(item.command) === normalized)?.action || '';
+  if (!action) return writeAdminConsole('Comando no reconocido. Escribe ayuda para ver comandos globales.');
+  try {
+    runAdminCommandAction(action);
+    writeAdminConsole('Ejecutado: ' + raw);
+    await logAdminCommand(raw);
   } catch (error) { writeAdminConsole(error.message || 'No se pudo ejecutar ese comando.', 'error'); }
 }
 if (commandForm) commandForm.addEventListener('submit', (event) => {
@@ -1655,15 +1746,16 @@ $('.admin-side-nav')?.addEventListener('click', (event) => {
 });
 $('#admin-command-template')?.addEventListener('click', () => {
   const template = { commands: [
-    { command: 'mis productos', action: 'products' },
-    { command: 'nuevo producto', action: 'create_product' },
-    { command: 'cargar excel', action: 'import_products' },
+    { command: 'subir portada', action: 'banner' },
+    { command: 'editar imagenes categoria', action: 'category_images' },
+    { command: 'nuevo catalogo', action: 'create_category' },
+    { command: 'abrir codigo', action: 'source_files' },
   ] };
   const file = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(file);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'plantilla-comandos-admin.json';
+  anchor.download = 'plantilla-comandos-superadmin.json';
   anchor.click();
   URL.revokeObjectURL(url);
 });
@@ -1679,11 +1771,20 @@ $('#admin-command-file')?.addEventListener('change', async (event) => {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ csrf: state.csrf, commands }),
     });
-    writeAdminConsole('Se importaron ' + Number(result.imported || 0) + ' alias de comandos permitidos.');
+    writeAdminConsole('Se importaron ' + Number(result.imported || 0) + ' alias de comandos globales.');
     commandAuditSection.dataset.loaded = '';
     await loadAdminCommandData();
-  } catch (error) {
-    writeAdminConsole(error.message || 'No se pudo importar ese archivo JSON.', 'error');
-  }
+  } catch (error) { writeAdminConsole(error.message || 'No se pudo importar ese archivo JSON.', 'error'); }
 });
+$('#admin-source-refresh')?.addEventListener('click', () => loadAdminSourceFiles().catch((error) => showAdminSourceStatus(error.message, 'error')));
+$('#admin-source-load')?.addEventListener('click', () => openAdminSourceFile().catch((error) => showAdminSourceStatus(error.message, 'error')));
+sourceSelect?.addEventListener('change', () => {
+  if (sourceFileState.dirty) showAdminSourceStatus('Hay cambios sin guardar. Pulsa Abrir archivo para decidir si los descartas.', 'error');
+});
+sourceEditor?.addEventListener('input', () => {
+  sourceFileState.dirty = Boolean(sourceFileState.path);
+  sourceSaveButton.disabled = !sourceFileState.dirty;
+  if (sourceFileState.dirty) showAdminSourceStatus('Cambios locales sin guardar para ' + sourceFileState.path + '.', 'error');
+});
+sourceSaveButton?.addEventListener('click', () => saveAdminSourceFile().catch((error) => writeAdminConsole(error.message || 'No se pudo publicar el archivo.', 'error')));
 

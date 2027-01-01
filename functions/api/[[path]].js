@@ -45,7 +45,7 @@ export async function onRequest(context) {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       const response = await adminApi(request, url, env);
-      if (request.method !== 'GET' && response.ok && url.pathname !== '/api/admin/audit/command' && url.pathname !== '/api/admin/commands/execute') {
+      if (request.method !== 'GET' && response.ok && url.pathname !== '/api/admin/audit/command' && url.pathname !== '/api/admin/source/save') {
         const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
         if (session?.admin) await writeAdminAudit(env.DB, { event: 'acción', actor: session.actor || 'Administrador', ip: adminRequestIp(request), detail: (request.method + ' ' + url.pathname).slice(0, 180), userAgent: request.headers.get('user-agent') || '' });
       }
@@ -492,7 +492,7 @@ async function reclassifyStoredProducts(db) {
   if (updates.length) await refreshCatalogMeta(db);
   return json({ ok: true, total: rows.length, updated: updates.length, unchanged, subcategoriesAssigned, subcategoriesUnassigned, unassignedSubcategoryExamples, ambiguousSubcategories, ambiguousExamples, unclassified: unclassifiedExamples, unclassifiedTotal: rows.length - updates.length - unchanged, counts, subcategoryCounts, unclassifiedExamples });
 }
-const ADMIN_COMMAND_ACTIONS = new Set(['summary', 'products', 'discounts', 'create_product', 'import_products', 'update_sku', 'import_images', 'missing_images', 'audit']);
+const ADMIN_COMMAND_ACTIONS = new Set(['summary', 'discounts', 'audit', 'banner', 'category_images', 'create_category', 'create_subcategory', 'source_files']);
 let adminAuditSchemaPromise;
 async function ensureAdminAuditSchema(db) {
   if (!db) throw new Error('Falta vincular la base de datos D1 (DB).');
@@ -532,7 +532,7 @@ async function adminReadAudit(db, url) {
 async function adminListCommandAliases(db) {
   if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
   await ensureAdminAuditSchema(db);
-  const rows = await db.prepare('SELECT command,action,created_by,created_at FROM admin_command_aliases ORDER BY command COLLATE NOCASE LIMIT 100').all();
+  const rows = await db.prepare('SELECT command,action,created_by,created_at FROM admin_command_aliases WHERE action IN ('summary','discounts','audit','banner','category_images','create_category','create_subcategory','source_files') ORDER BY command COLLATE NOCASE LIMIT 100').all();
   return json({ commands: rows.results || [] });
 }
 async function adminImportCommandAliases(db, body, actor) {
@@ -555,69 +555,71 @@ async function adminImportCommandAliases(db, body, actor) {
   return json({ ok: true, imported: cleanCommands.length });
 }
 
-async function executeAdminProductCommand(db, body, actor, request) {
-  if (!db) return json({ error: 'Falta vincular la base de datos D1 (DB).' }, 503);
-  const command = clean(body.command, 6000).trim();
-  const toggle = command.match(/^producto\s+(\S+)\s+(activar|desactivar)$/i);
-  const nameMatch = command.match(/^producto\s+(\S+)\s+nombre\s+(.+)$/i);
-  const descriptionMatch = command.match(/^producto\s+(\S+)\s+descripci[oó]n\s+(.+)$/i);
-  const priceMatch = command.match(/^producto\s+(\S+)\s+precio(?:\s+(contado|credito|cr[eé]dito))?\s+([\d.,]+)$/i);
-  if (!toggle && !nameMatch && !descriptionMatch && !priceMatch) {
-    return json({ error: 'Comando de modificación no válido. Usa: producto <SKU> activar|desactivar, nombre <texto>, descripcion <texto>, o precio [contado|credito] <valor>.' }, 400);
-  }
-  const sku = clean((toggle || nameMatch || descriptionMatch || priceMatch)[1], 120).trim().toUpperCase();
-  const query = await db.prepare("SELECT id,data FROM products WHERE UPPER(TRIM(json_extract(data,'$.sku')))=? OR UPPER(TRIM(json_extract(data,'$.reference')))=? OR UPPER(TRIM(id))=? LIMIT 2").bind(sku, sku, sku).all();
-  const matches = query.results || [];
-  if (!matches.length) return json({ error: 'No encontré un producto con ese SKU o referencia.' }, 404);
-  if (matches.length > 1) return json({ error: 'Ese código coincide con más de un producto. Usa el ID único del producto.' }, 409);
-  const product = JSON.parse(matches[0].data);
-  const id = matches[0].id;
-  let summary = '';
-  if (toggle) {
-    const active = toggle[2].toLowerCase() === 'activar';
-    product.active = active;
-    product.available = active;
-    if (Array.isArray(product.variants)) product.variants = product.variants.map((variant) => ({ ...variant, available: active }));
-    summary = (active ? 'Activado ' : 'Desactivado ') + product.name;
-  } else if (nameMatch) {
-    const name = clean(nameMatch[2], 200).trim();
-    if (!name) return json({ error: 'Escribe un nombre de producto.' }, 400);
-    product.name = name;
-    product.slug = normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 160);
-    summary = 'Nombre actualizado para ' + sku;
-  } else if (descriptionMatch) {
-    product.description = clean(descriptionMatch[2], 5000).trim();
-    summary = 'Descripción actualizada para ' + sku;
-  } else {
-    const amount = Number(priceMatch[3].replace(/[.,]/g, ''));
-    if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000_000) return json({ error: 'Escribe un precio entero válido en pesos colombianos.' }, 400);
-    const payment = (priceMatch[2] || 'contado').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const variants = Array.isArray(product.variants) ? product.variants.map((variant) => ({ ...variant })) : [];
-    if (payment === 'credito') {
-      let variant = variants.find((item) => /cr[eé]dito/i.test(String(item.label || '')));
-      if (!variant) {
-        variant = { sku: (clean(product.sku || sku, 120) + '-credito').slice(0, 150), label: 'CRÉDITO', available: product.active !== false };
-        variants.push(variant);
-      }
-      variant.price = amount;
-      product.maxPrice = amount;
-      product.variants = variants;
-      summary = 'Precio a crédito actualizado a ' + amount.toLocaleString('es-CO');
-    } else {
-      let variant = variants.find((item) => /contado|precio único|precio unico/i.test(String(item.label || '')));
-      if (!variant && variants.length) variant = variants[0];
-      if (variant) variant.price = amount;
-      product.price = amount;
-      if (Number(product.maxPrice || 0) < amount) product.maxPrice = amount;
-      if (variants.length) product.variants = variants;
-      summary = 'Precio de contado actualizado a ' + amount.toLocaleString('es-CO');
-    }
-  }
-  product.updatedAt = new Date().toISOString();
-  await db.prepare('UPDATE products SET data = ? WHERE id = ?').bind(JSON.stringify(product), id).run();
-  await refreshCatalogMeta(db);
-  await writeAdminAudit(db, { event: 'comando', actor, ip: adminRequestIp(request), detail: clean(command, 240), userAgent: request.headers.get('user-agent') || '' });
-  return json({ ok: true, id, name: product.name, summary });
+const ADMIN_GITHUB_OWNER = 'esteban456';
+const ADMIN_GITHUB_REPO = 'Latiendadealex';
+function adminSourcePathAllowed(path) {
+  const value = String(path || '').replace(/\\/g, '/');
+  if (!value || value.includes('..') || value.startsWith('/') || value.includes('\0')) return false;
+  return /^(public\/.*|functions\/.*)\.(html|css|js)$/i.test(value);
+}
+function adminGithubHeaders(token, extra = {}) {
+  return { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'LatiendaDeAlex-Admin', ...extra };
+}
+async function adminGithubResponse(response) {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error('GitHub respondió HTTP ' + response.status + ': ' + clean(data.message || 'No se completó la operación.', 180));
+  return data;
+}
+async function adminSourceFiles(env) {
+  if (!env.GITHUB_TOKEN) return json({ error: 'Configura GITHUB_TOKEN en los secretos de Cloudflare Production para habilitar el editor de código.' }, 503);
+  const response = await fetch('https://api.github.com/repos/' + ADMIN_GITHUB_OWNER + '/' + ADMIN_GITHUB_REPO + '/git/trees/main?recursive=1', { headers: adminGithubHeaders(env.GITHUB_TOKEN) });
+  const data = await adminGithubResponse(response);
+  const files = (data.tree || []).filter((entry) => entry.type === 'blob' && adminSourcePathAllowed(entry.path))
+    .map((entry) => ({ path: entry.path, size: Number(entry.size || 0) }))
+    .filter((entry) => entry.size <= 750_000)
+    .sort((a, b) => a.path.localeCompare(b.path));
+  return json({ files, truncated: Boolean(data.truncated) });
+}
+async function adminReadSourceFile(env, path) {
+  if (!env.GITHUB_TOKEN) return json({ error: 'Configura GITHUB_TOKEN en los secretos de Cloudflare Production para habilitar el editor de código.' }, 503);
+  const normalizedPath = String(path || '').replace(/\\/g, '/');
+  if (!adminSourcePathAllowed(normalizedPath)) return json({ error: 'Ese archivo no está permitido. Se admiten HTML, CSS y JavaScript de public/ y functions/.' }, 400);
+  const encodedPath = normalizedPath.split('/').map(encodeURIComponent).join('/');
+  const response = await fetch('https://api.github.com/repos/' + ADMIN_GITHUB_OWNER + '/' + ADMIN_GITHUB_REPO + '/contents/' + encodedPath + '?ref=main', { headers: adminGithubHeaders(env.GITHUB_TOKEN) });
+  const data = await adminGithubResponse(response);
+  if (Array.isArray(data) || !data.content || !data.sha) return json({ error: 'GitHub no devolvió el contenido del archivo.' }, 404);
+  const bytes = Uint8Array.from(atob(String(data.content).replace(/\s+/g, '')), (char) => char.charCodeAt(0));
+  const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  return json({ path: normalizedPath, content, sha: data.sha, size: bytes.byteLength });
+}
+function adminBase64Utf8(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  return btoa(binary);
+}
+async function adminSaveSourceFile(env, body, actor, request) {
+  if (!env.GITHUB_TOKEN) return json({ error: 'Configura GITHUB_TOKEN en los secretos de Cloudflare Production para habilitar el editor de código.' }, 503);
+  const path = String(body.path || '').replace(/\\/g, '/');
+  const content = String(body.content ?? '');
+  const sha = String(body.sha || '');
+  if (!adminSourcePathAllowed(path)) return json({ error: 'Ese archivo no está permitido. Se admiten HTML, CSS y JavaScript de public/ y functions/.' }, 400);
+  if (!sha) return json({ error: 'Recarga el archivo antes de guardarlo para comprobar su versión actual.' }, 409);
+  if (!content || new TextEncoder().encode(content).byteLength > 750_000) return json({ error: 'El archivo debe tener contenido y pesar máximo 750 KB.' }, 400);
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+  const response = await fetch('https://api.github.com/repos/' + ADMIN_GITHUB_OWNER + '/' + ADMIN_GITHUB_REPO + '/contents/' + encodedPath, {
+    method: 'PUT',
+    headers: adminGithubHeaders(env.GITHUB_TOKEN, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      message: 'Admin superconsole: update ' + path,
+      content: adminBase64Utf8(content),
+      sha,
+      branch: 'main',
+    }),
+  });
+  const data = await adminGithubResponse(response);
+  await writeAdminAudit(env.DB, { event: 'código publicado', actor, ip: adminRequestIp(request), detail: path, userAgent: request.headers.get('user-agent') || '' });
+  return json({ ok: true, path, sha: data.content?.sha || '', commit: data.commit?.sha || '', url: data.commit?.html_url || '' });
 }
 
 async function adminApi(request, url, env) {
@@ -627,9 +629,15 @@ async function adminApi(request, url, env) {
     body = await readJson(request, url.pathname.endsWith('/upload') ? 5_500_000 : 1_000_000);
     if (!body.csrf || body.csrf !== getCookie(request, 'admin_csrf')) return json({ error: 'La sesión expiró. Vuelve a iniciar sesión.' }, 403);
   }
-  if (request.method === 'POST' && url.pathname === '/api/admin/commands/execute') {
+  if (request.method === 'GET' && url.pathname === '/api/admin/source/files') {
+    try { return await adminSourceFiles(env); } catch (error) { return json({ error: error.message || 'No se pudieron consultar los archivos.' }, 502); }
+  }
+  if (request.method === 'GET' && url.pathname === '/api/admin/source/file') {
+    try { return await adminReadSourceFile(env, url.searchParams.get('path') || ''); } catch (error) { return json({ error: error.message || 'No se pudo leer el archivo.' }, 502); }
+  }
+  if (request.method === 'POST' && url.pathname === '/api/admin/source/save') {
     const session = await verifySignedToken(getCookie(request, 'admin_session'), env);
-    return executeAdminProductCommand(env.DB, body, session?.actor || 'Administrador', request);
+    try { return await adminSaveSourceFile(env, body, session?.actor || 'Administrador', request); } catch (error) { return json({ error: error.message || 'No se pudo publicar el archivo.' }, 502); }
   }
   if (request.method === 'GET' && url.pathname === '/api/admin/audit') return adminReadAudit(env.DB, url);
   if (request.method === 'GET' && url.pathname === '/api/admin/commands') return adminListCommandAliases(env.DB);

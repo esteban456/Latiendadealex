@@ -455,6 +455,23 @@ body:has(.admin-layout) .admin-command-help>strong{font-size:.82rem}
 body:has(.admin-layout) #admin-command-list{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0;padding:0;list-style:none}
 body:has(.admin-layout) #admin-command-list li{padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--canvas);color:var(--ink);font: .72rem ui-monospace,SFMono-Regular,Consolas,monospace}
 body:has(.admin-layout) .admin-command-help>small{display:block;color:var(--muted);font-size:.74rem;line-height:1.45}
+body:has(.admin-layout) .admin-source-editor{display:grid;gap:10px;margin:14px 0;padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--canvas)}
+body:has(.admin-layout) .admin-source-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+body:has(.admin-layout) .admin-source-heading strong,body:has(.admin-layout) .admin-source-heading small{display:block}
+body:has(.admin-layout) .admin-source-heading small{margin-top:4px;color:var(--muted);font-size:.76rem;line-height:1.4}
+body:has(.admin-layout) .admin-source-heading>span{padding:5px 8px;border:1px solid #efd39a;border-radius:8px;background:#fff8e8;color:#775412;font-size:.68rem;font-weight:750;white-space:nowrap}
+body:has(.admin-layout) .admin-source-toolbar{display:grid;grid-template-columns:minmax(180px,1fr) auto auto;gap:8px}
+body:has(.admin-layout) .admin-source-toolbar select{min-width:0;min-height:38px;padding:7px 10px}
+body:has(.admin-layout) .admin-source-toolbar .button,body:has(.admin-layout) .admin-source-footer .button{min-height:38px;padding:8px 12px;font-size:.75rem}
+body:has(.admin-layout) .admin-source-content{width:100%;min-height:300px;max-height:60vh;resize:vertical;padding:13px;border:1px solid #344039!important;border-radius:10px;background:#101713!important;color:#d8e8dd!important;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}
+body:has(.admin-layout) .admin-source-content:focus{outline:3px solid #e66d3b38;outline-offset:1px}
+body:has(.admin-layout) .admin-source-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+body:has(.admin-layout) #admin-source-status{min-width:0;color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}
+body:has(.admin-layout) .admin-source-warning{color:var(--muted);font-size:.72rem;line-height:1.4}
+html[data-theme="dark"] body:has(.admin-layout) .admin-source-editor{background:#151b17;border-color:#344039}
+html[data-theme="dark"] body:has(.admin-layout) .admin-source-heading>span{background:#332a1b;border-color:#735b29;color:#f3cd83}
+@media(max-width:640px){body:has(.admin-layout) .admin-source-toolbar{grid-template-columns:1fr 1fr}body:has(.admin-layout) .admin-source-toolbar select{grid-column:1/-1}body:has(.admin-layout) .admin-source-footer{align-items:stretch;flex-direction:column}}
+
 body:has(.admin-layout) .admin-audit-privacy{margin:0 0 12px;color:var(--muted);font-size:.8rem;line-height:1.45}
 body:has(.admin-layout) .admin-audit-table-wrap{max-height:440px;overflow:auto;border:1px solid var(--line);border-radius:10px}
 body:has(.admin-layout) .admin-audit-table{width:100%;min-width:490px;border-collapse:collapse;font-size:.76rem}
@@ -609,11 +626,23 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table td{color:#edf
               <button class="button" type="submit">Ejecutar</button>
             </form>
             <div class="admin-command-import">
-              <div><strong>Importar comandos</strong><small>Sube un JSON con alias para acciones permitidas.</small></div>
+              <div><strong>Importar comandos</strong><small>Sube un JSON con alias para comandos globales permitidos.</small></div>
               <label class="button secondary" for="admin-command-file">Importar archivo JSON</label>
               <input id="admin-command-file" type="file" accept=".json,application/json" hidden />
               <button id="admin-command-template" class="button secondary" type="button">Descargar plantilla</button>
             </div>
+            <section class="admin-source-editor" aria-label="Editor de archivos de la página">
+              <div class="admin-source-heading"><div><strong>Editor de archivos del sitio</strong><small>HTML, CSS y JavaScript. Guardar crea un commit en GitHub y activa el despliegue de Cloudflare.</small></div><span>GITHUB_TOKEN requerido</span></div>
+              <div class="admin-source-toolbar">
+                <label class="sr-only" for="admin-source-file">Archivo fuente</label>
+                <select id="admin-source-file" aria-label="Seleccionar archivo fuente"><option value="">Pulsa “Listar archivos”</option></select>
+                <button id="admin-source-refresh" class="button secondary" type="button">Listar archivos</button>
+                <button id="admin-source-load" class="button secondary" type="button">Abrir archivo</button>
+              </div>
+              <textarea id="admin-source-content" class="admin-source-content" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" placeholder="Abre un archivo HTML, CSS o JavaScript permitido para editarlo."></textarea>
+              <div class="admin-source-footer"><span id="admin-source-status" role="status" aria-live="polite">No se ha abierto ningún archivo.</span><button id="admin-source-save" class="button" type="button" disabled>Guardar y desplegar</button></div>
+              <small class="admin-source-warning">Solo permite archivos .html, .css y .js dentro de public/ y functions/. No ejecuta comandos de Windows.</small>
+            </section>
             <div class="admin-command-help"><strong>Comandos integrados</strong><ul id="admin-command-list"></ul><small>Los alias importados solo pueden apuntar a estas acciones. No se ejecuta CMD, JavaScript ni SQL.</small></div>
           </section>
           <section class="admin-command-card admin-audit-card" aria-label="Registro de actividad del administrador">
@@ -826,7 +855,7 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-audit-table td{color:#edf
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261227-zip-status-clarity" defer></script>
-    <script src="assets/js/admin.js?v=20261231-console-audit-switch" defer></script>
+    <script src="assets/js/admin.js?v=20261231-superadmin-command-editor" defer></script>
     <script src="assets/js/bulk-products.js?v=20261231-importer-controls-v2" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261229-restore-generated-names" defer></script>
 
