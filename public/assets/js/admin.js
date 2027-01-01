@@ -1674,7 +1674,7 @@ async function refreshAdminPresence(silent = false) {
 function renderAdminUsers(users = []) {
   const rows = $('#admin-user-rows');
   if (!rows) return;
-  rows.innerHTML = users.length ? users.map((user) => '<tr><td><strong>' + escapeHtml(user.name || user.username || 'Administrador') + '</strong><small>@' + escapeHtml(user.username || '') + '</small></td><td>' + escapeHtml(user.email || '') + '</td><td>' + escapeHtml(user.admin_role === 'owner' ? 'Principal' : 'Administrador') + '</td><td>' + (user.admin_role === 'owner' ? '<span class="admin-command-badge">Protegido</span>' : '<button type="button" class="small-button danger-text" data-revoke-admin="' + escapeHtml(user.id) + '" data-admin-name="' + escapeHtml(user.username || user.email || '') + '">Revocar</button>') + '</td></tr>').join('') : '<tr><td colspan="4">No hay accesos de administrador registrados.</td></tr>';
+  rows.innerHTML = users.length ? users.map((user) => '<tr><td><strong>' + escapeHtml(user.name || user.username || 'Administrador') + '</strong><small>@' + escapeHtml(user.username || '') + '</small></td><td>' + escapeHtml(user.admin_role === 'owner' ? 'Principal' : 'Administrador') + '</td><td>' + (user.admin_role === 'owner' ? '<span class="admin-command-badge">Protegido</span>' : '<button type="button" class="small-button danger-text" data-revoke-admin="' + escapeHtml(user.id) + '" data-admin-name="' + escapeHtml(user.username || '') + '">Revocar</button>') + '</td></tr>').join('') : '<tr><td colspan="3">No hay accesos de administrador registrados.</td></tr>';
 }
 async function refreshAdminUsers(silent = false) {
   const manager = $('#admin-access-manager');
@@ -1870,7 +1870,6 @@ $('#admin-user-create-form')?.addEventListener('submit', async (event) => {
         csrf: state.csrf,
         name: $('#admin-user-name').value.trim(),
         username: $('#admin-user-username').value.trim(),
-        email: $('#admin-user-email').value.trim(),
         password: $('#admin-user-password').value,
       }),
     });
