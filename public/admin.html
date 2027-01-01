@@ -706,8 +706,8 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-live-table .small-button.
           <button id="admin-users-refresh" class="button secondary admin-refresh-users" type="button">Actualizar accesos</button>
         </section>
         <section class="admin-command-card admin-live-sessions-card" aria-label="Sesiones activas en el panel">
-          <div class="admin-command-card-heading"><div><span class="admin-tool-icon">◉</span><h3>Sesiones activas</h3></div><span id="admin-presence-count" class="admin-command-badge">Actualizando…</span></div>
-          <p class="admin-access-copy">Se actualiza mientras este panel permanece abierto. Al cerrar sesión se retira de inmediato. Si se cierra el navegador inesperadamente, la sesión caduca de la lista tras unos segundos sin actividad.</p>
+          <div class="admin-command-card-heading"><div><span class="admin-tool-icon">◉</span><h3>Sesiones activas</h3></div><div class="admin-presence-actions"><span id="admin-presence-count" class="admin-command-badge">Actualizando…</span><button id="admin-presence-refresh" class="button secondary" type="button">Actualizar ahora</button></div></div>
+          <p class="admin-access-copy">Se actualiza mientras este panel permanece abierto. Al cerrar sesión se retira de inmediato. Si se cierra el navegador inesperadamente, la sesión desaparece de la lista tras cerca de un minuto sin actividad.</p>
           <div id="admin-presence-status" class="notice" role="status" aria-live="polite" hidden></div>
           <div class="admin-live-table-wrap"><table class="admin-live-table"><thead><tr><th>Cuenta y dispositivo</th><th>IP</th><th>Última actividad</th></tr></thead><tbody id="admin-presence-rows"></tbody></table></div>
         </section>
@@ -947,7 +947,7 @@ html[data-theme="dark"] body:has(.admin-layout) .admin-live-table .small-button.
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="assets/js/zip-images.js?v=20261227-zip-status-clarity" defer></script>
-    <script src="assets/js/admin.js?v=20261231-admin-live-access-v1" defer></script>
+    <script src="assets/js/admin.js?v=20261231-admin-live-access-v2" defer></script>
     <script src="assets/js/bulk-products.js?v=20261231-importer-controls-v2" defer></script>
     <script src="assets/js/bulk-zip-images.js?v=20261229-restore-generated-names" defer></script>
 
